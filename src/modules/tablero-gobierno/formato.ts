@@ -27,3 +27,16 @@ export function fmtPeriodo(iso: string | null | undefined): string {
 
 export const fmtFecha = (iso: string | null | undefined) =>
   iso ? new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString('es-AR') : '—'
+
+/** Monto con su moneda, completo (Acciones en Territorio: pesos y dólares nunca se suman). */
+export function fmtMontoMoneda(monto: number | null | undefined, moneda: string): string {
+  if (monto == null) return '—'
+  const n = Math.round(monto).toLocaleString('es-AR')
+  return moneda === 'USD' ? `US$ ${n}` : `$ ${n}`
+}
+
+/** Monto abreviado con su moneda ("$ 1,5 mil M", "US$ 15.000"). */
+export function fmtMontoCorto(monto: number | null | undefined, moneda: string): string {
+  if (monto == null) return '—'
+  return moneda === 'USD' ? fmtMontoMoneda(monto, moneda) : fmtMonto(monto)
+}

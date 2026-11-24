@@ -11,6 +11,7 @@
 // `payload.localidades`, tolerando acentos/mayúsculas.
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { AccionesGobiernoFicha } from '../components/AccionesGobiernoFicha'
 import { resumenTerritorialApi } from '../api/resumenTerritorial.api'
 import {
   TITULO_FICHA_GOBIERNO,
@@ -526,6 +527,9 @@ export function FichaLocalidadPage() {
                 </p>
               </div>
             )}
+
+            {/* Acciones en Territorio (ADR-037) — sólo Admin y Autoridad */}
+            <AccionesGobiernoFicha idGeo={resumen.id_geo} />
 
             {/* Datos externos: transferencias */}
             <div className="px-6 py-5">

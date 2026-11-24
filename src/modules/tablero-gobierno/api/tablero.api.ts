@@ -818,6 +818,82 @@ export interface Elecciones {
   circuitos_sin_localidad: number
 }
 
+// ── Acciones en Territorio (spec-datos-externos-acciones-territorio.md §7, ADR-037) ─────────
+
+export interface MontoMoneda { moneda: string; monto: number; cantidad_con_monto: number }
+export interface ConteoMontos { clave: string | null; cantidad: number; montos: MontoMoneda[] }
+export interface ConteoClave { clave: string | null; cantidad: number }
+
+export interface ResumenAccionesTerritorio {
+  acciones: {
+    cantidad: number
+    /** Posibles duplicados: se cuentan aparte y no suman. */
+    a_revisar: number
+    montos: MontoMoneda[]
+    por_estado: ConteoClave[]
+    por_eje: ConteoMontos[]
+    por_ministerio: ConteoMontos[]
+    por_anio: ConteoClave[]
+  }
+  anuncios: { cantidad: number; por_estado: ConteoClave[]; por_eje: ConteoClave[]; por_ministerio: ConteoClave[] }
+  actualizado: string | null
+}
+
+export interface AccionTerritorio {
+  id: number
+  fecha: string | null
+  anio: number | null
+  departamento: string | null
+  localidad: string
+  nivel_territorial: 'localidad' | 'departamento' | 'provincia' | 'sin_vincular'
+  codigo_indec: string | null
+  ministerio: string
+  tipo: string | null
+  accion: string | null
+  detalle: string | null
+  comentarios: string | null
+  estado: string
+  monto: number | null
+  moneda: string
+  avance: number | null
+  relacion: 'nuevo' | 'complementa' | 'revisar'
+  eje: string | null
+}
+
+export interface AnuncioTerritorio {
+  id_origen: number
+  fecha: string | null
+  anio: number | null
+  ministerio: string | null
+  anuncio: string | null
+  detalle: string | null
+  estado: string | null
+  estado_desagregado: string | null
+  eje: string | null
+  alcance: string | null
+  ambito: string | null
+  fuentes: string[]
+  /** "gobierno": también está en la planilla "Gobierno" de la Privada (manda esa). */
+  fuente: 'gobierno' | 'acciones_territorio'
+}
+
+export interface Pagina<T> { items: T[]; total: number }
+
+/** Filtro territorial de Acciones en Territorio: con una localidad elegida, su código INDEC; con
+ * un departamento, el departamento (trae también las acciones departamentales y de parajes). */
+export interface FiltroAcciones {
+  codigos?: string[]
+  departamento?: string
+  anio?: number
+  ministerio?: string
+  eje?: string
+  estado?: string
+  relacion?: string
+  q?: string
+  limit?: number
+  offset?: number
+}
+
 /** FastAPI espera listas como parámetros repetidos (`codigo_indec=a&codigo_indec=b`), no el
  * `codigo_indec[]=` que arma axios por defecto. */
 function params(base: Record<string, string | number>, lista?: { clave: string; valores: string[] | undefined }) {
@@ -840,6 +916,17 @@ function seccionPolitico<T>(seccion: 'intendentes' | 'elecciones', codigos?: str
 
 function seccionGestion<T>(seccion: SeccionGestion, codigos?: string[]): Promise<T> {
   return apiClient.get(`${BASE}/gestion/${seccion}`, { params: params({}, { clave: 'codigo_indec', valores: codigos }) }).then((r) => r.data)
+}
+
+function accionesTerritorio<T>(seccion: 'resumen' | 'acciones' | 'anuncios', f: FiltroAcciones): Promise<T> {
+  const p = new URLSearchParams()
+  for (const c of f.codigos ?? []) p.append('codigo_indec', c)
+  if (f.departamento) p.append('departamento', f.departamento)
+  for (const k of ['anio', 'ministerio', 'eje', 'estado', 'relacion', 'q', 'limit', 'offset'] as const) {
+    const v = f[k]
+    if (v !== undefined && v !== '') p.append(k, String(v))
+  }
+  return apiClient.get(`${BASE}/acciones-territorio/${seccion}`, { params: p }).then((r) => r.data)
 }
 
 export const tableroApi = {
@@ -872,6 +959,9 @@ export const tableroApi = {
   convenios: (codigos?: string[]): Promise<Convenios> => seccionGestion('convenios', codigos),
   intendentes: (codigos?: string[]): Promise<Intendentes> => seccionPolitico('intendentes', codigos),
   elecciones: (codigos?: string[]): Promise<Elecciones> => seccionPolitico('elecciones', codigos),
+  accionesResumen: (f: FiltroAcciones): Promise<ResumenAccionesTerritorio> => accionesTerritorio('resumen', f),
+  acciones: (f: FiltroAcciones): Promise<Pagina<AccionTerritorio>> => accionesTerritorio('acciones', f),
+  anuncios: (f: FiltroAcciones): Promise<Pagina<AnuncioTerritorio>> => accionesTerritorio('anuncios', f),
   atpInterno: (codigos?: string[]): Promise<AtpInterno> =>
     apiClient
       .get('/api/v1/gralgob/tablero/atp-interno', { params: params({}, { clave: 'codigo_indec', valores: codigos }) })

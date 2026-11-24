@@ -7,6 +7,7 @@ import { FiltrosGobierno } from '../components/FiltrosGobierno'
 import { IndicadorFrescura } from '../components/IndicadorFrescura'
 import { useFiltrosGobierno } from '../hooks/useFiltrosGobierno'
 import { SECCIONES, type SubSeccion } from '../secciones'
+import { AccionesTerritorioVista } from '../vistas/AccionesTerritorioVista'
 import { AtpCompromisosVista } from '../vistas/AtpCompromisosVista'
 import { AtpInternoVista } from '../vistas/AtpInternoVista'
 import { ComunidadesRegionalesVista } from '../vistas/ComunidadesRegionalesVista'
@@ -181,6 +182,8 @@ export function TableroGobiernoPage() {
         <ReunionesVista ctx={ctx} />
       ) : sub.id === 'convenios' ? (
         <ConveniosVista ctx={ctx} />
+      ) : seccion.id === 'acciones-territorio' && (sub.id === 'acciones' || sub.id === 'anuncios') ? (
+        <AccionesTerritorioVista key={sub.id} ctx={ctx} seccion={sub.id} />
       ) : sub.id === 'intendentes' ? (
         <IntendentesVista ctx={ctx} />
       ) : sub.id === 'elecciones' ? (

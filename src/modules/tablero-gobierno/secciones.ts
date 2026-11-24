@@ -77,6 +77,14 @@ export const SECCIONES: Seccion[] = [
     ],
   },
   {
+    id: 'acciones-territorio',
+    nombre: 'Acciones en territorio',
+    subs: [
+      { id: 'acciones', nombre: 'Acciones', etapa: 'AT', contenido: ['Acciones de todos los ministerios por localidad', 'Por eje de gobierno, ministerio y estado', 'Montos con su moneda'] },
+      { id: 'anuncios', nombre: 'Anuncios', etapa: 'AT', contenido: ['Anuncios del Gobernador por eje y alcance', 'Fuentes de prensa'] },
+    ],
+  },
+  {
     id: 'expedientes',
     nombre: 'Expedientes',
     subs: [
