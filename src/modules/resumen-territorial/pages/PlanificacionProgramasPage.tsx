@@ -26,7 +26,8 @@ import {
   generoIntendente,
 } from '../api/planificacion.api'
 import { ConfiguracionModal } from '../components/planificacion/ConfiguracionModal'
-import { imprimirPlanificacion } from '../planificacionPdf'
+import { columnasImprimibles, imprimirPlanificacion, type ConfigImpresion } from '../planificacionPdf'
+import { ImpresionModal } from '../components/planificacion/ImpresionModal'
 
 // ── formato ────────────────────────────────────────────────────────────────────
 
@@ -118,6 +119,7 @@ export function PlanificacionProgramasPage() {
   const [config, setConfig] = useState(false)
   const [guardado, setGuardado] = useState<Record<string, EstadoGuardado>>({})
   const [imprimiendo, setImprimiendo] = useState(false)
+  const [dialogoImpresion, setDialogoImpresion] = useState(false)
   const [errorImpresion, setErrorImpresion] = useState('')
 
   useEffect(() => { setFPrio([]); setFEstado(''); setAbierta(null) }, [programaId])
@@ -218,7 +220,12 @@ export function PlanificacionProgramasPage() {
   }
 
   // ── impresión (control manual con lapicera) ──
-  async function imprimir() {
+  const colsImprimibles = useMemo(
+    () => (programa ? columnasImprimibles({ programa, prioridades, estados, columnas }) : []),
+    [programa, prioridades, estados, columnas],
+  )
+
+  async function imprimir(config: ConfigImpresion) {
     if (!programa) return
     const locs = new Set(visibles.map((f) => f.id_geo))
     const titulo = locs.size === 1
@@ -235,7 +242,8 @@ export function PlanificacionProgramasPage() {
     ].filter(Boolean).join(' · ') || 'Sin otros filtros'
     setImprimiendo(true); setErrorImpresion('')
     try {
-      await imprimirPlanificacion({ programa, filas: visibles, titulo, filtros, prioridades, estados, columnas })
+      await imprimirPlanificacion({ programa, filas: visibles, titulo, filtros, prioridades, estados, columnas, config })
+      setDialogoImpresion(false)
     } catch {
       setErrorImpresion('No se pudo generar el PDF para imprimir. Intentá de nuevo.')
     } finally {
@@ -286,7 +294,7 @@ export function PlanificacionProgramasPage() {
           <button onClick={exportar} disabled={!visibles.length} className="text-sm bg-gov-cyan text-white rounded px-3 py-1.5 disabled:opacity-40">
             ⤓ Exportar Excel
           </button>
-          <button onClick={imprimir} disabled={!visibles.length || imprimiendo}
+          <button onClick={() => setDialogoImpresion(true)} disabled={!visibles.length || imprimiendo}
             title="PDF de lo que está filtrado, para control manual con lapicera"
             className="text-sm border border-slate-300 bg-white rounded px-3 py-1.5 hover:border-gov-cyan disabled:opacity-40">
             {imprimiendo ? 'Generando…' : '🖨 Imprimir'}
@@ -550,6 +558,17 @@ export function PlanificacionProgramasPage() {
         </div>
       )}
 
+      {dialogoImpresion && programa && (
+        <ImpresionModal
+          programaId={programa.id}
+          columnas={colsImprimibles}
+          cantidad={visibles.length}
+          generando={imprimiendo}
+          error={errorImpresion}
+          onImprimir={imprimir}
+          onClose={() => setDialogoImpresion(false)}
+        />
+      )}
       {config && (
         <ConfiguracionModal
           programa={programa}
