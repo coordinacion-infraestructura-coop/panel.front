@@ -212,7 +212,7 @@ function CatalogoTab({ programa, cat, onError }: { programa: Programa; cat: Cata
   const ayuda = {
     prioridades: 'La fila toma el color de su estado; si no tiene estado, el de su prioridad. «Excluye» manda la fila al final (p. ej. X = el municipio no quiso el programa).',
     estados: 'El color del estado pinta la fila de la planilla. Al borrar un estado en uso, las filas lo siguen mostrando «(eliminado)» hasta que alguien lo cambie.',
-    columnas: 'Columnas editables propias de este programa. El tipo no se puede cambiar si la columna ya tiene datos: creá otra. Ocultarla no borra los datos.',
+    columnas: 'Columnas propias de este programa. Las editables se completan acá; las de tipo «Dato del panel» traen un dato del tablero del programa (se editan allá, acá son de solo lectura). El tipo no se puede cambiar si la columna ya tiene datos: creá otra. Ocultarla no borra los datos.',
   }[cat]
 
   return (
@@ -239,7 +239,7 @@ function CatalogoTab({ programa, cat, onError }: { programa: Programa; cat: Cata
               </label>
             )}
             {cat === 'columnas' && (
-              <ColumnaCampos col={it as Columna} onChange={(body) => editar.mutate({ id: it.id, body })} />
+              <ColumnaCampos col={it as Columna} programa={programa} onChange={(body) => editar.mutate({ id: it.id, body })} />
             )}
             <button className="text-xs text-red-600 hover:underline ml-auto"
               onClick={() => window.confirm(`¿Eliminar «${it.nombre}»?`) && borrar.mutate(it.id)}>
@@ -249,7 +249,7 @@ function CatalogoTab({ programa, cat, onError }: { programa: Programa; cat: Cata
         ))}
         {items.length === 0 && !q.isLoading && <p className="text-sm text-gray-400">Todavía no hay ítems.</p>}
       </div>
-      <NuevoItem cat={cat} siguienteOrden={(items[items.length - 1]?.orden ?? 0) + 1} onCrear={(body) => crear.mutate(body)} pending={crear.isPending} />
+      <NuevoItem cat={cat} programa={programa} siguienteOrden={(items[items.length - 1]?.orden ?? 0) + 1} onCrear={(body) => crear.mutate(body)} pending={crear.isPending} />
     </div>
   )
 }
@@ -268,11 +268,39 @@ function Colores({ item, onChange }: { item: Estado; onChange: (b: Record<string
   )
 }
 
-function ColumnaCampos({ col, onChange }: { col: Columna; onChange: (b: Record<string, unknown>) => void }) {
+/** Campos del tablero del programa que se pueden traer como columna (spec §14.2). */
+function useCamposFuente(programa: Programa, enabled: boolean) {
+  return useQuery({
+    queryKey: ['planif', 'campos-fuente', programa.id, programa.fuente],
+    queryFn: () => planificacionApi.camposFuente(programa.id),
+    enabled: enabled && !!programa.fuente,
+    staleTime: 5 * 60_000,
+  })
+}
+
+function ColumnaCampos({ col, programa, onChange }: { col: Columna; programa: Programa; onChange: (b: Record<string, unknown>) => void }) {
+  const vinculada = col.tipo === 'vinculada'
+  const campos = useCamposFuente(programa, vinculada)
+  if (vinculada) {
+    return (
+      <>
+        <span className="text-[11px] font-semibold text-gov-blue bg-blue-50 rounded px-1.5 py-0.5">Dato del panel</span>
+        <select className={input} value={col.campo_fuente ?? ''} onChange={(e) => onChange({ campo_fuente: e.target.value })}
+          title="Qué dato del tablero del programa trae esta columna">
+          {!campos.data?.some((c) => c.campo === col.campo_fuente) && <option value={col.campo_fuente ?? ''}>{col.campo_fuente ?? '—'}</option>}
+          {(campos.data ?? []).map((c) => <option key={c.campo} value={c.campo}>{c.nombre}</option>)}
+        </select>
+        <label className="text-xs flex items-center gap-1">
+          <input type="checkbox" checked={col.visible} onChange={(e) => onChange({ visible: e.target.checked })} />
+          Visible
+        </label>
+      </>
+    )
+  }
   return (
     <>
       <select className={input} value={col.tipo} onChange={(e) => onChange({ tipo: e.target.value })}>
-        {TIPOS_COLUMNA.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+        {TIPOS_COLUMNA.filter((t) => t.id !== 'vinculada').map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
       </select>
       {col.tipo === 'lista' && (
         <input className={`${input} min-w-[180px]`} defaultValue={(col.opciones ?? []).join(', ')} title="Opciones separadas por coma"
@@ -286,14 +314,24 @@ function ColumnaCampos({ col, onChange }: { col: Columna; onChange: (b: Record<s
   )
 }
 
-function NuevoItem({ cat, siguienteOrden, onCrear, pending }: { cat: Catalogo; siguienteOrden: number; onCrear: (b: Record<string, unknown>) => void; pending: boolean }) {
+function NuevoItem({ cat, programa, siguienteOrden, onCrear, pending }: { cat: Catalogo; programa: Programa; siguienteOrden: number; onCrear: (b: Record<string, unknown>) => void; pending: boolean }) {
   const [nombre, setNombre] = useState('')
   const [codigo, setCodigo] = useState('')
   const [tipo, setTipo] = useState('texto')
   const [opciones, setOpciones] = useState('')
+  const [campo, setCampo] = useState('')
   const [bg, setBg] = useState('#E3F2FD')
   const [fg, setFg] = useState('#0D47A1')
+  const campos = useCamposFuente(programa, cat === 'columnas' && tipo === 'vinculada')
   const listo = nombre.trim() && (cat !== 'prioridades' || codigo.trim()) && (tipo !== 'lista' || opciones.trim())
+    && (cat !== 'columnas' || tipo !== 'vinculada' || campo)
+  const tipos = TIPOS_COLUMNA.filter((t) => t.id !== 'vinculada' || programa.fuente)
+  const elegirCampo = (c: string) => {
+    setCampo(c)
+    // Propone el nombre del campo si todavía no se escribió uno.
+    const def = campos.data?.find((x) => x.campo === c)
+    if (def && !nombre.trim()) setNombre(def.nombre)
+  }
   const enviar = () => {
     const body: Record<string, unknown> = { nombre: nombre.trim(), orden: siguienteOrden }
     if (cat === 'prioridades') body.codigo = codigo.trim()
@@ -301,9 +339,10 @@ function NuevoItem({ cat, siguienteOrden, onCrear, pending }: { cat: Catalogo; s
     if (cat === 'columnas') {
       body.tipo = tipo
       if (tipo === 'lista') body.opciones = opciones.split(',').map((o) => o.trim()).filter(Boolean)
+      if (tipo === 'vinculada') body.campo_fuente = campo
     }
     onCrear(body)
-    setNombre(''); setCodigo(''); setOpciones('')
+    setNombre(''); setCodigo(''); setOpciones(''); setCampo('')
   }
   return (
     <div className="flex flex-wrap gap-2 items-center bg-slate-50 rounded p-3">
@@ -318,9 +357,15 @@ function NuevoItem({ cat, siguienteOrden, onCrear, pending }: { cat: Catalogo; s
       {cat === 'columnas' && (
         <>
           <select className={input} value={tipo} onChange={(e) => setTipo(e.target.value)}>
-            {TIPOS_COLUMNA.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            {tipos.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>
           {tipo === 'lista' && <input className={`${input} min-w-[180px]`} placeholder="Opciones, separadas por coma" value={opciones} onChange={(e) => setOpciones(e.target.value)} />}
+          {tipo === 'vinculada' && (
+            <select className={`${input} min-w-[200px]`} value={campo} onChange={(e) => elegirCampo(e.target.value)}>
+              <option value="">{campos.isLoading ? 'Cargando datos del panel…' : campos.isError ? 'No se pudo consultar el panel' : 'Elegí el dato del panel…'}</option>
+              {(campos.data ?? []).map((c) => <option key={c.campo} value={c.campo}>{c.nombre}</option>)}
+            </select>
+          )}
         </>
       )}
       <button disabled={!listo || pending} onClick={enviar} className="text-sm bg-gov-cyan text-white rounded px-3 py-1.5 disabled:opacity-40">

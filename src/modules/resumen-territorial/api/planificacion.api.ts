@@ -29,6 +29,7 @@ export const TIPOS_COLUMNA = [
   { id: 'si_no', label: 'Sí / No' },
   { id: 'fecha', label: 'Fecha' },
   { id: 'lista', label: 'Lista de opciones' },
+  { id: 'vinculada', label: 'Dato del panel del programa' },
 ] as const
 
 export type TipoColumna = (typeof TIPOS_COLUMNA)[number]['id']
@@ -64,11 +65,52 @@ export interface Columna {
   clave: string
   nombre: string
   tipo: TipoColumna
+  /** Sólo en las de tipo `vinculada`: campo del catálogo del panel (spec §14). */
+  campo_fuente?: string | null
   opciones: string[] | null
   orden: number
   visible: boolean
   eliminado: boolean
 }
+
+/** Campo del panel del programa que se puede traer como columna vinculada (spec §14.2). */
+export interface CampoFuente {
+  campo: string
+  nombre: string
+  tipo: 'texto' | 'texto_largo' | 'numero' | 'monto' | 'si_no' | 'fecha' | 'estado' | 'convenio'
+}
+
+export interface ValorVinculado {
+  tipo: CampoFuente['tipo']
+  valor: unknown
+}
+
+type EstadoPanel = { label: string; bg: string | null; text_color: string | null }
+
+/** Texto de una columna vinculada (planilla, Excel, PDF). Sin dato → ''. */
+export function textoVinculado(v: ValorVinculado | undefined): string {
+  if (!v || v.valor == null || v.valor === '') return ''
+  const val = v.valor
+  const fecha = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')
+  switch (v.tipo) {
+    case 'numero': return Number(val).toLocaleString('es-AR')
+    case 'monto': {
+      const n = Number(val)
+      return Math.abs(n) >= 1_000_000 ? `$${(n / 1_000_000).toLocaleString('es-AR', { maximumFractionDigits: 1 })} M` : `$${n.toLocaleString('es-AR')}`
+    }
+    case 'fecha': return fecha(String(val))
+    case 'si_no': return val ? 'Sí' : 'No'
+    case 'convenio': {
+      const c = val as { firmado: boolean; fecha: string | null }
+      return c.firmado ? `Sí ${c.fecha ? fecha(c.fecha) : ''}`.trim() : 'No'
+    }
+    case 'estado': return (val as EstadoPanel[]).map((e) => e.label).join(' · ')
+    default: return String(val)
+  }
+}
+
+export const estadosVinculados = (v: ValorVinculado | undefined): EstadoPanel[] =>
+  v?.tipo === 'estado' && Array.isArray(v.valor) ? (v.valor as EstadoPanel[]) : []
 
 export interface LineaPanel {
   estado_general?: { label: string; bg: string | null; text_color: string | null } | null
@@ -98,6 +140,8 @@ export interface FilaPlan {
   convenio: { firmado: boolean; fecha: string | null } | null
   /** Viviendas del panel de Córdoba Hogar (`cantidad_casas` de svc-vivienda), sumadas por localidad. */
   viviendas_panel?: number | null
+  /** Columnas vinculadas al panel: {clave: {tipo, valor}} (spec §14). Solo lectura. */
+  vinculados?: Record<string, ValorVinculado>
   ok_gobernador_panel: boolean | null
   visita_gobernador: { visitada: boolean; fecha_ultima: string | null } | null
   coparticipacion_anual: { monto: number; meses: number; desde?: string; hasta?: string; meses_ventana?: number } | null
@@ -156,6 +200,8 @@ export const planificacionApi = {
   borrarItem: (programaId: number, cat: Catalogo, id: number) =>
     data<{ ok: boolean }>(apiClient.delete(`${BASE}/programas/${programaId}/${cat}/${id}`)),
 
+  camposFuente: (programaId: number) =>
+    data<CampoFuente[]>(apiClient.get(`${BASE}/programas/${programaId}/campos-fuente`)),
   planilla: (programaId: number) =>
     data<Planilla>(apiClient.get(`${BASE}/programas/${programaId}/localidades`, { params: { limit: 1000 } })),
   guardarFila: (programaId: number, idGeo: string, body: CambioFila) =>

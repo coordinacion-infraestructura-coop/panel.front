@@ -23,7 +23,10 @@ import {
   type FilaPlan,
   type Planilla,
   type Prioridad,
+  type ValorVinculado,
+  estadosVinculados,
   generoIntendente,
+  textoVinculado,
 } from '../api/planificacion.api'
 import { ConfiguracionModal } from '../components/planificacion/ConfiguracionModal'
 import { columnasImprimibles, imprimirPlanificacion, type ConfigImpresion } from '../planificacionPdf'
@@ -202,14 +205,18 @@ export function PlanificacionProgramasPage() {
       if (programa.fuente) {
         base['¿Está en el panel?'] = f.en_panel ? { si: 'Sí', no: 'No', sin_dato: 'Sin dato' }[f.en_panel.estado] : ''
         base['Estado en el panel'] = (f.en_panel?.lineas ?? []).map((l) => l.estado_general?.label).filter(Boolean).join(' · ')
-        base['¿Convenio?'] = f.convenio ? (f.convenio.firmado ? `Sí ${fmtFecha(f.convenio.fecha)}`.trim() : 'No') : ''
       }
-      if (programa.fuente === 'cordoba_hogar') base['Viviendas (panel)'] = f.viviendas_panel ?? ''
       base.Prioridad = pr ? `${pr.codigo} — ${pr.nombre}` : ''
       base.Estado = es?.nombre ?? ''
       const ok = f.ok_gobernador_panel ?? f.ok_gobernador
       base['OK gobernador'] = ok == null ? '' : ok ? 'Sí' : 'No'
       for (const c of columnas) {
+        if (c.tipo === 'vinculada') {
+          const vin = f.vinculados?.[c.clave]
+          // Números y montos van como número para que se puedan sumar en el Excel.
+          base[c.nombre] = vin && (vin.tipo === 'numero' || vin.tipo === 'monto') && vin.valor != null ? Number(vin.valor) : textoVinculado(vin)
+          continue
+        }
         const v = f.valores[c.clave]
         base[c.nombre] = v == null ? '' : typeof v === 'boolean' ? (v ? 'Sí' : 'No') : (v as string | number)
       }
@@ -252,8 +259,7 @@ export function PlanificacionProgramasPage() {
   }
 
   const fuentes = planillaQ.data?.fuentes ?? {}
-  const conViviendas = programa?.fuente === 'cordoba_hogar'
-  const colsFijas = 9 + (programa?.fuente ? 2 : 0) + (conViviendas ? 1 : 0)
+  const colsFijas = 9 + (programa?.fuente ? 1 : 0)
 
   return (
     <div>
@@ -319,7 +325,7 @@ export function PlanificacionProgramasPage() {
         <div className="space-y-3">
           {(fuentes.panel === 'sin_dato' || fuentes.datos_externos === 'sin_dato') && (
             <div className="text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded px-3 py-2">
-              {fuentes.panel === 'sin_dato' && 'No se pudo consultar el panel del programa: «¿Está en el panel?» y «¿Convenio?» quedan sin dato. '}
+              {fuentes.panel === 'sin_dato' && 'No se pudo consultar el panel del programa: «¿Está en el panel?» y las columnas del panel quedan sin dato. '}
               {fuentes.datos_externos === 'sin_dato' && 'No se pudieron consultar los datos externos: visita y coparticipación quedan sin dato. '}
               La planilla se puede seguir editando.
             </div>
@@ -444,12 +450,14 @@ export function PlanificacionProgramasPage() {
                     <th className="px-2 py-2" title="Semáforo político de la localidad (solo lectura)">Semáforo</th>
                     <th className="px-2 py-2" title="Género del intendente o intendenta: municipales 2023 (Gobierno). * = deducido del nombre (interinos o reemplazos)">Intendente/a</th>
                     {programa.fuente && <th className="px-2 py-2">¿Está en el panel?</th>}
-                    {programa.fuente && <th className="px-2 py-2">¿Convenio?</th>}
-                    {conViviendas && <th className="px-2 py-2 text-right" title="Cantidad de viviendas del panel de Córdoba Hogar (se carga en el panel, no acá)">Viviendas</th>}
                     <th className="px-2 py-2">Prioridad</th>
                     <th className="px-2 py-2">Estado</th>
                     <th className="px-2 py-2">OK gob.</th>
-                    {columnas.map((c) => <th key={c.id} className="px-2 py-2 min-w-[120px]">{c.nombre}</th>)}
+                    {columnas.map((c) => (
+                      <th key={c.id} className="px-2 py-2 min-w-[120px]" title={c.tipo === 'vinculada' ? 'Dato del tablero del programa: se edita allá, no acá' : undefined}>
+                        {c.nombre}{c.tipo === 'vinculada' && <span className="ml-1 normal-case font-normal text-gov-blue">· del panel</span>}
+                      </th>
+                    ))}
                     <th className="px-2 py-2" title="Historial de cambios">🕘</th>
                   </tr>
                 </thead>
@@ -500,12 +508,6 @@ export function PlanificacionProgramasPage() {
                             {generoIntendente(f) || '—'}
                           </td>
                           {programa.fuente && <td className="px-2 py-1.5"><EnPanel f={f} /></td>}
-                          {programa.fuente && (
-                            <td className="px-2 py-1.5 whitespace-nowrap">
-                              {f.convenio ? (f.convenio.firmado ? `Sí ${fmtFecha(f.convenio.fecha)}` : 'No') : '—'}
-                            </td>
-                          )}
-                          {conViviendas && <td className="px-2 py-1.5 text-right tabular-nums">{fmtNum(f.viviendas_panel)}</td>}
                           <td className="px-2 py-1.5">
                             <CatalogoSelect items={prioridades} valor={f.prioridad_id} etiqueta={(p) => `${(p as Prioridad).codigo} · ${p.nombre}`}
                               disabled={!puedeEditar} onChange={(v) => guardar(f, { prioridad_id: v })} />
@@ -523,8 +525,12 @@ export function PlanificacionProgramasPage() {
                           </td>
                           {columnas.map((c) => (
                             <td key={c.id} className="px-2 py-1.5">
-                              <CeldaValor col={c} valor={f.valores[c.clave]} disabled={!puedeEditar}
-                                onChange={(v) => guardar(f, { valores: { [c.clave]: v } })} />
+                              {c.tipo === 'vinculada' ? (
+                                <CeldaVinculada v={f.vinculados?.[c.clave]} sinDato={fuentes.panel === 'sin_dato'} />
+                              ) : (
+                                <CeldaValor col={c} valor={f.valores[c.clave]} disabled={!puedeEditar}
+                                  onChange={(v) => guardar(f, { valores: { [c.clave]: v } })} />
+                              )}
                             </td>
                           ))}
                           <td className="px-2 py-1.5">
@@ -552,7 +558,7 @@ export function PlanificacionProgramasPage() {
             </div>
           )}
           <p className="text-[11px] text-gray-400">
-            Los cambios se guardan solos al elegir o al salir del campo. «¿Está en el panel?», «¿Convenio?», viviendas, visita,
+            Los cambios se guardan solos al elegir o al salir del campo. «¿Está en el panel?», las columnas marcadas «del panel», visita,
             coparticipación y semáforo se leen de otros sistemas y no se editan acá.
           </p>
         </div>
@@ -627,6 +633,31 @@ function FiltroPrioridad({ prioridades, valor, onChange }: {
 }
 
 // ── celdas ─────────────────────────────────────────────────────────────────────
+
+function CeldaVinculada({ v, sinDato }: { v: ValorVinculado | undefined; sinDato: boolean }) {
+  if (sinDato) return <span className="opacity-60">sin dato</span>
+  const estados = estadosVinculados(v)
+  if (estados.length) {
+    return (
+      <div className="flex flex-col gap-0.5">
+        {estados.map((e) => (
+          <span key={e.label} className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap self-start"
+            style={{ background: e.bg ?? '#e5e7eb', color: e.text_color ?? '#374151' }}>
+            {e.label}
+          </span>
+        ))}
+      </div>
+    )
+  }
+  const txt = textoVinculado(v)
+  const derecha = v?.tipo === 'numero' || v?.tipo === 'monto'
+  if (v?.tipo === 'texto_largo' && txt) {
+    return <div className="max-w-[260px] whitespace-pre-wrap text-[11px] line-clamp-4" title={txt}>{txt}</div>
+  }
+  return <span className={`${derecha ? 'block text-right tabular-nums' : ''} whitespace-nowrap`}>{txt || '—'}</span>
+}
+
+// ── celdas (editables) ─────────────────────────────────────────────────────────────────────
 
 function EnPanel({ f }: { f: FilaPlan }) {
   if (!f.en_panel || f.en_panel.estado === 'sin_dato') return <span className="opacity-60">sin dato</span>

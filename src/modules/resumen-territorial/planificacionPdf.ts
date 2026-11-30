@@ -6,7 +6,7 @@
 // (`ImpresionModal`), junto con el tamaño de letra y la orientación.
 
 import type { Columna, Estado, FilaPlan, Prioridad, Programa } from './api/planificacion.api'
-import { generoIntendente } from './api/planificacion.api'
+import { generoIntendente, textoVinculado } from './api/planificacion.api'
 
 type RGB = [number, number, number]
 const rgb = (hex: string | null | undefined): RGB | undefined => {
@@ -78,35 +78,36 @@ export function columnasImprimibles(c: ContextoColumnas): ColumnaImprimible[] {
     { key: 'intendente', titulo: 'Intendente/a', anchoSugerido: 'auto', valor: (f) => generoIntendente(f) },
   ]
   if (conPanel) {
-    cols.push(
-      {
-        key: 'en_panel', titulo: '¿En el panel?', anchoSugerido: 'auto',
-        valor: (f) => (f.en_panel
-          ? f.en_panel.estado === 'si'
-            ? ['Sí', ...f.en_panel.lineas.map((l) => l.estado_general?.label).filter(Boolean)].join(' · ')
-            : f.en_panel.estado === 'no' ? 'No' : 'Sin dato'
-          : ''),
-      },
-      {
-        key: 'convenio', titulo: '¿Convenio?', anchoSugerido: 'auto',
-        valor: (f) => (f.convenio ? (f.convenio.firmado ? `Sí ${fmtFecha(f.convenio.fecha)}`.trim() : 'No') : ''),
-      },
-    )
-  }
-  if (c.programa.fuente === 'cordoba_hogar') {
-    cols.push({ key: 'viviendas', titulo: 'Viviendas', anchoSugerido: 'auto', derecha: true, valor: (f) => fmtNum(f.viviendas_panel) })
+    cols.push({
+      key: 'en_panel', titulo: '¿En el panel?', anchoSugerido: 'auto',
+      valor: (f) => (f.en_panel
+        ? f.en_panel.estado === 'si'
+          ? ['Sí', ...f.en_panel.lineas.map((l) => l.estado_general?.label).filter(Boolean)].join(' · ')
+          : f.en_panel.estado === 'no' ? 'No' : 'Sin dato'
+        : ''),
+    })
   }
   cols.push(
     { key: 'prioridad', titulo: 'Prioridad', anchoSugerido: 'auto', valor: (f) => (f.prioridad_id != null ? prioById.get(f.prioridad_id)?.nombre ?? '' : '') },
     { key: 'estado', titulo: 'Estado', anchoSugerido: 'auto', valor: (f) => (f.estado_id != null ? estById.get(f.estado_id)?.nombre ?? '' : '') },
     { key: 'ok_gob', titulo: 'OK gob.', anchoSugerido: 'auto', valor: (f) => siNo(f.ok_gobernador_panel ?? f.ok_gobernador) },
-    ...c.columnas.map((col): ColumnaImprimible => ({
-      key: `col:${col.clave}`,
-      titulo: col.nombre,
-      anchoSugerido: col.tipo === 'texto_largo' ? 'muy_ancha' : 'auto',
-      derecha: col.tipo === 'monto' || col.tipo === 'numero',
-      valor: (f) => valorColumna(col, f.valores[col.clave]),
-    })),
+    ...c.columnas.map((col): ColumnaImprimible => (col.tipo === 'vinculada'
+      ? {
+          // Dato del panel del programa (spec §14): solo lectura, se formatea según su tipo.
+          key: `col:${col.clave}`,
+          titulo: col.nombre,
+          anchoSugerido: 'auto',
+          derecha: ['cantidad_viviendas', 'monto', 'lotes', 'superficie', 'valor_fiscal', 'costo_total_infra',
+            'cordon_cuneta_ml', 'adoquinado_m2', 'entregado', 'en_curso'].includes(col.campo_fuente ?? ''),
+          valor: (f) => textoVinculado(f.vinculados?.[col.clave]),
+        }
+      : {
+          key: `col:${col.clave}`,
+          titulo: col.nombre,
+          anchoSugerido: col.tipo === 'texto_largo' ? 'muy_ancha' : 'auto',
+          derecha: col.tipo === 'monto' || col.tipo === 'numero',
+          valor: (f) => valorColumna(col, f.valores[col.clave]),
+        })),
   )
   return cols
 }
