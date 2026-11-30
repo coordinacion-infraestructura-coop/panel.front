@@ -96,6 +96,8 @@ export interface FilaPlan {
   cambios: number
   en_panel: { estado: 'si' | 'no' | 'sin_dato'; lineas: LineaPanel[] } | null
   convenio: { firmado: boolean; fecha: string | null } | null
+  /** Viviendas del panel de Córdoba Hogar (`cantidad_casas` de svc-vivienda), sumadas por localidad. */
+  viviendas_panel?: number | null
   ok_gobernador_panel: boolean | null
   visita_gobernador: { visitada: boolean; fecha_ultima: string | null } | null
   coparticipacion_anual: { monto: number; meses: number; desde?: string; hasta?: string; meses_ventana?: number } | null

@@ -176,6 +176,7 @@ export function PlanificacionProgramasPage() {
       enPanel: visibles.filter((f) => f.en_panel?.estado === 'si').length,
       sinPanel: visibles.filter((f) => f.en_panel?.estado === 'no').length,
       convenio: visibles.filter((f) => f.convenio?.firmado).length,
+      viviendas: visibles.reduce((s, f) => s + (f.viviendas_panel ?? 0), 0),
       montos,
     }
   }, [visibles, columnas])
@@ -201,6 +202,7 @@ export function PlanificacionProgramasPage() {
         base['Estado en el panel'] = (f.en_panel?.lineas ?? []).map((l) => l.estado_general?.label).filter(Boolean).join(' · ')
         base['¿Convenio?'] = f.convenio ? (f.convenio.firmado ? `Sí ${fmtFecha(f.convenio.fecha)}`.trim() : 'No') : ''
       }
+      if (programa.fuente === 'cordoba_hogar') base['Viviendas (panel)'] = f.viviendas_panel ?? ''
       base.Prioridad = pr ? `${pr.codigo} — ${pr.nombre}` : ''
       base.Estado = es?.nombre ?? ''
       const ok = f.ok_gobernador_panel ?? f.ok_gobernador
@@ -242,7 +244,8 @@ export function PlanificacionProgramasPage() {
   }
 
   const fuentes = planillaQ.data?.fuentes ?? {}
-  const colsFijas = 9 + (programa?.fuente ? 2 : 0)
+  const conViviendas = programa?.fuente === 'cordoba_hogar'
+  const colsFijas = 9 + (programa?.fuente ? 2 : 0) + (conViviendas ? 1 : 0)
 
   return (
     <div>
@@ -353,6 +356,12 @@ export function PlanificacionProgramasPage() {
                     <div className="text-[11px] font-semibold text-gray-500">Con convenio firmado</div>
                   </div>
                 )}
+                {programa.fuente === 'cordoba_hogar' && (
+                  <div className="rounded-lg px-3 py-2 bg-white border border-slate-200">
+                    <div className="text-lg font-bold leading-none text-gov-navy">{fmtNum(kpis.viviendas)}</div>
+                    <div className="text-[11px] font-semibold text-gray-500">Viviendas en el panel</div>
+                  </div>
+                )}
               </>
             )}
             {kpis.montos.map(({ col, total }) => (
@@ -428,6 +437,7 @@ export function PlanificacionProgramasPage() {
                     <th className="px-2 py-2" title="Género del intendente o intendenta: municipales 2023 (Gobierno). * = deducido del nombre (interinos o reemplazos)">Intendente/a</th>
                     {programa.fuente && <th className="px-2 py-2">¿Está en el panel?</th>}
                     {programa.fuente && <th className="px-2 py-2">¿Convenio?</th>}
+                    {conViviendas && <th className="px-2 py-2 text-right" title="Cantidad de viviendas del panel de Córdoba Hogar (se carga en el panel, no acá)">Viviendas</th>}
                     <th className="px-2 py-2">Prioridad</th>
                     <th className="px-2 py-2">Estado</th>
                     <th className="px-2 py-2">OK gob.</th>
@@ -487,6 +497,7 @@ export function PlanificacionProgramasPage() {
                               {f.convenio ? (f.convenio.firmado ? `Sí ${fmtFecha(f.convenio.fecha)}` : 'No') : '—'}
                             </td>
                           )}
+                          {conViviendas && <td className="px-2 py-1.5 text-right tabular-nums">{fmtNum(f.viviendas_panel)}</td>}
                           <td className="px-2 py-1.5">
                             <CatalogoSelect items={prioridades} valor={f.prioridad_id} etiqueta={(p) => `${(p as Prioridad).codigo} · ${p.nombre}`}
                               disabled={!puedeEditar} onChange={(v) => guardar(f, { prioridad_id: v })} />
@@ -533,7 +544,7 @@ export function PlanificacionProgramasPage() {
             </div>
           )}
           <p className="text-[11px] text-gray-400">
-            Los cambios se guardan solos al elegir o al salir del campo. «¿Está en el panel?», «¿Convenio?», visita,
+            Los cambios se guardan solos al elegir o al salir del campo. «¿Está en el panel?», «¿Convenio?», viviendas, visita,
             coparticipación y semáforo se leen de otros sistemas y no se editan acá.
           </p>
         </div>

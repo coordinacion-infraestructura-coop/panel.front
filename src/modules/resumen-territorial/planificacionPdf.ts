@@ -43,6 +43,7 @@ export async function imprimirPlanificacion(p: ImpresionPlanificacion): Promise<
   const prioById = new Map(p.prioridades.map((x) => [x.id, x]))
   const estById = new Map(p.estados.map((x) => [x.id, x]))
   const conPanel = !!p.programa.fuente
+  const conViviendas = p.programa.fuente === 'cordoba_hogar'
 
   // ── encabezado ──
   doc.setTextColor(0, 0, 0)
@@ -88,6 +89,7 @@ export async function imprimirPlanificacion(p: ImpresionPlanificacion): Promise<
   const head = [
     '', 'Localidad', 'Tipo', 'Habitantes', 'Copart. anual', 'Visita gob.', 'Semáforo', 'Intendente/a',
     ...(conPanel ? ['¿En el panel?', '¿Convenio?'] : []),
+    ...(conViviendas ? ['Viviendas'] : []),
     'Prioridad', 'Estado', 'OK gob.',
     ...p.columnas.map((c) => c.nombre),
   ]
@@ -135,6 +137,7 @@ export async function imprimirPlanificacion(p: ImpresionPlanificacion): Promise<
       f.semaforo ?? '',
       generoIntendente(f),
       ...(conPanel ? [panel, f.convenio ? (f.convenio.firmado ? `Sí ${fmtFecha(f.convenio.fecha)}`.trim() : 'No') : ''] : []),
+      ...(conViviendas ? [fmtNum(f.viviendas_panel)] : []),
       pri?.nombre ?? '',
       est?.nombre ?? '',
       siNo(ok),
@@ -142,7 +145,7 @@ export async function imprimirPlanificacion(p: ImpresionPlanificacion): Promise<
     ])
   }
 
-  const derecha = new Set(['Habitantes', 'Copart. anual'])
+  const derecha = new Set(['Habitantes', 'Copart. anual', 'Viviendas'])
   p.columnas.forEach((c) => { if (c.tipo === 'monto' || c.tipo === 'numero') derecha.add(c.nombre) })
   const columnStyles: Record<number, Record<string, unknown>> = {
     0: { cellWidth: 18, halign: 'center' },
