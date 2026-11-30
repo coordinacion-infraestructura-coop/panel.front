@@ -3,7 +3,7 @@
 // padrón, por programa, con columnas calculadas (otros servicios, sólo lectura) y columnas de
 // trabajo editables con autosave por campo — sin botón "Guardar". Sólo Privada + Admin.
 
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { usePortalUser } from '../../../shared/hooks/usePortalUser'
@@ -333,10 +333,14 @@ export function PlanificacionProgramasPage() {
                 <div className="text-[11px] font-semibold">{p.codigo} · {p.nombre}</div>
               </button>
             ))}
-            <div className="rounded-lg px-3 py-2 bg-slate-100 text-slate-600">
+            <button
+              onClick={() => setFPrio((v) => (v.includes('sin') ? v.filter((x) => x !== 'sin') : [...v, 'sin']))}
+              className={`rounded-lg px-3 py-2 text-left border-2 bg-slate-100 text-slate-600 ${fPrio.includes('sin') ? 'border-gov-navy' : 'border-transparent'}`}
+              title="Filtrar las localidades sin prioridad"
+            >
               <div className="text-lg font-bold leading-none">{kpis.porPrio.get('sin') ?? 0}</div>
               <div className="text-[11px] font-semibold">Sin clasificar</div>
-            </div>
+            </button>
             {programa.fuente && (
               <>
                 <div className="rounded-lg px-3 py-2 bg-white border border-slate-200">
@@ -366,6 +370,7 @@ export function PlanificacionProgramasPage() {
               {deps.map((d) => <option key={d}>{d}</option>)}
             </select>
             <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar localidad…" className="text-sm bg-slate-50 border border-slate-300 rounded px-2 py-1.5" />
+            <FiltroPrioridad prioridades={prioridades} valor={fPrio} onChange={setFPrio} />
             <select value={fEstado} onChange={(e) => setFEstado(e.target.value)} className="text-sm bg-slate-50 border border-slate-300 rounded px-2 py-1.5">
               <option value="">Estado: cualquiera</option>
               <option value="sin">Sin estado</option>
@@ -541,6 +546,51 @@ export function PlanificacionProgramasPage() {
           onClose={() => setConfig(false)}
           onProgramaCreado={(id) => setParam('programa', String(id))}
         />
+      )}
+    </div>
+  )
+}
+
+// ── filtro de prioridad (varias a la vez; las tarjetas de arriba hacen lo mismo) ──
+
+function FiltroPrioridad({ prioridades, valor, onChange }: {
+  prioridades: Prioridad[]; valor: string[]; onChange: (v: string[]) => void
+}) {
+  const [abierto, setAbierto] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!abierto) return
+    const cerrar = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setAbierto(false) }
+    document.addEventListener('mousedown', cerrar)
+    return () => document.removeEventListener('mousedown', cerrar)
+  }, [abierto])
+  const opciones = [
+    ...prioridades.filter((p) => !p.eliminado).map((p) => ({ id: String(p.id), etiqueta: `${p.codigo} · ${p.nombre}`, bg: p.color_bg, fg: p.color_texto })),
+    { id: 'sin', etiqueta: 'Sin clasificar', bg: '#f1f5f9', fg: '#475569' },
+  ]
+  const alternar = (id: string) => onChange(valor.includes(id) ? valor.filter((x) => x !== id) : [...valor, id])
+  const resumen = valor.length === 0 ? 'cualquiera'
+    : opciones.filter((o) => valor.includes(o.id)).map((o) => (o.id === 'sin' ? 'sin clasificar' : o.etiqueta.split(' · ')[0])).join(', ')
+  return (
+    <div className="relative" ref={ref}>
+      <button type="button" onClick={() => setAbierto((a) => !a)}
+        className={`text-sm border rounded px-2 py-1.5 ${valor.length ? 'bg-white border-gov-navy text-gov-navy font-semibold' : 'bg-slate-50 border-slate-300'}`}>
+        Prioridad: {resumen} ▾
+      </button>
+      {abierto && (
+        <div className="absolute z-40 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg p-2 min-w-[220px]">
+          {opciones.map((o) => (
+            <label key={o.id} className="flex items-center gap-2 px-1 py-1 text-sm cursor-pointer hover:bg-slate-50 rounded">
+              <input type="checkbox" checked={valor.includes(o.id)} onChange={() => alternar(o.id)} />
+              <span className="px-1.5 py-0.5 rounded text-xs font-semibold" style={{ background: o.bg ?? '#f1f5f9', color: o.fg ?? '#172c3f' }}>
+                {o.etiqueta}
+              </span>
+            </label>
+          ))}
+          {valor.length > 0 && (
+            <button type="button" className="text-xs text-gov-blue mt-1 px-1" onClick={() => onChange([])}>✕ Todas</button>
+          )}
+        </div>
       )}
     </div>
   )
