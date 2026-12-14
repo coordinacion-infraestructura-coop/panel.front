@@ -903,6 +903,9 @@ function ChecklistCard({
   )
 }
 
+// Valores de avance que se pueden cargar (spec v1.9.0 §5.6) — el backend valida lo mismo.
+const MEDICION_PORCENTAJES = [0, 40, 70, 100] as const
+
 // Ejecución de obra (spec v1.6.0 §5.5/§5.6): barra con el avance vigente + historial de
 // mediciones (botón "Agregar", es bitácora) + fecha de fin (autosave) + hitos, cada uno con su
 // fecha de MEDICIÓN (derivada del historial, área técnica) y de PAGO (área económica).
@@ -942,7 +945,7 @@ function ObraCard({
 
   const vigente = checklist.avance
   const pctNum = pct === '' ? null : Number(pct)
-  const pctValido = pctNum !== null && Number.isInteger(pctNum) && pctNum >= 0 && pctNum <= 100
+  const pctValido = pctNum !== null && (MEDICION_PORCENTAJES as readonly number[]).includes(pctNum)
   const fechaValida = !!fecha && fecha <= todayISO()
   const bajaRespectoVigente = pctValido && vigente && fecha >= vigente.fecha_medicion && pctNum! < vigente.porcentaje
   const finSinCien = !!checklist.fecha_fin_obra && (vigente?.porcentaje ?? 0) < 100
@@ -967,8 +970,12 @@ function ObraCard({
               </div>
               <div>
                 <label className="block text-[10px] font-bold uppercase text-gray-400 mb-0.5">Avance %</label>
-                <input type="number" min={0} max={100} step={1} className="w-20 border border-gray-200 rounded-md px-2 py-1 text-xs"
-                  value={pct} onChange={(e) => setPct(e.target.value)} />
+                <select className="w-24 border border-gray-200 rounded-md px-2 py-1 text-xs bg-white"
+                  value={pct} onChange={(e) => setPct(e.target.value)}
+                  title="Solo se certifica al 40, 70 y 100%; 0% = obra iniciada sin avance">
+                  <option value="">—</option>
+                  {MEDICION_PORCENTAJES.map((v) => <option key={v} value={v}>{v}%</option>)}
+                </select>
               </div>
               <button
                 type="button"
