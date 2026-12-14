@@ -1,13 +1,14 @@
 // Lógica pura del Tablero analítico: filtros, KPIs, agrupación y rankings.
 // Spec: docs/files/spec-vivienda-tablero-analitico.md §5–§6.
 import { haversineKm, type Coord } from '../../../shared/utils/geo'
-import { situacionObra, type SituacionObra } from '../avanceObra'
+import { cumpleFiltroObra, type FiltroObra } from '../avanceObra'
+import { PROGRAMA_VISUAL } from '../programaVisual'
 import type { ExpedienteTablero, KpisDia, ProgramaTablero } from './tableroAnalitico.api'
 
 export const PROGRAMAS: { id: ProgramaTablero; label: string; color: string }[] = [
-  { id: 'cordon_cuneta', label: 'Cordón Cuneta y Adoquinado', color: '#d17612' },
-  { id: 'cordoba_hogar', label: 'Córdoba Hogar', color: '#398ebd' },
-  { id: 'mi_lugar', label: 'Mi Lugar', color: '#16a34a' },
+  { id: 'cordon_cuneta', label: 'Cordón Cuneta y Adoquinado', color: PROGRAMA_VISUAL.cc.color },
+  { id: 'cordoba_hogar', label: 'Córdoba Hogar', color: PROGRAMA_VISUAL.ch.color },
+  { id: 'mi_lugar', label: 'Mi Lugar', color: PROGRAMA_VISUAL.ml.color },
 ]
 export const COLOR_PROGRAMA: Record<ProgramaTablero, string> = Object.fromEntries(
   PROGRAMAS.map((p) => [p.id, p.color]),
@@ -39,7 +40,7 @@ export interface Filtros {
   tecnico: string
   financiero: string
   documentacion: Documentacion | ''
-  obra: SituacionObra | ''
+  obra: FiltroObra | ''
   km: string
 }
 
@@ -79,7 +80,7 @@ export function aplicarFiltros(exps: ExpedienteTablero[], f: Filtros, origen: Co
     if (f.tecnico && e.subestados?.tecnico !== f.tecnico) continue
     if (f.financiero && e.subestados?.financiero !== f.financiero) continue
     if (f.documentacion && documentacionDe(e) !== f.documentacion) continue
-    if (f.obra && situacionObra(e) !== f.obra) continue
+    if (!cumpleFiltroObra(e, f.obra)) continue
     const distanciaKm = origen && e.lat !== null && e.lon !== null ? haversineKm(origen, { lat: e.lat, lon: e.lon }) : null
     if (conDistancia && (distanciaKm === null || distanciaKm > km)) continue
     out.push({ ...e, distanciaKm })

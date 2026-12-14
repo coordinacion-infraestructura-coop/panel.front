@@ -14,6 +14,7 @@ import type {
   SeccionChecklist,
   TipoHitoChecklist,
 } from '../types/vivienda.types'
+import { PROGRAMA_VISUAL, ProgramaBanda } from '../programaVisual'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────────
 
@@ -395,13 +396,19 @@ export function ChecklistTecnicoPage() {
                   key={p}
                   type="button"
                   onClick={() => { setPrograma(p); setEntidadSel(null) }}
+                  aria-pressed={active}
                   className={`flex-1 min-w-[9rem] flex items-center justify-center gap-2 rounded-xl border-2 px-3 py-2.5 text-sm font-semibold transition-colors ${
-                    active
-                      ? 'bg-gov-navy border-gov-navy text-white shadow'
-                      : 'bg-white border-gray-200 text-gray-500 hover:border-sky-200 hover:text-gov-navy'
+                    active ? 'text-white shadow' : 'bg-white text-gray-500 hover:text-gov-navy'
                   }`}
+                  style={active
+                    ? { backgroundColor: PROGRAMA_VISUAL[p].color, borderColor: PROGRAMA_VISUAL[p].color }
+                    : { borderColor: `${PROGRAMA_VISUAL[p].color}55` }}
                 >
-                  <span className={`w-2 h-2 rounded-full ${has ? 'bg-gov-cyan' : 'bg-gray-300'}`} />
+                  <span
+                    className="w-2.5 h-2.5 rounded-full"
+                    style={{ backgroundColor: active ? '#fff' : has ? PROGRAMA_VISUAL[p].color : '#d1d5db' }}
+                    title={has ? 'Tiene convenio cargado' : 'Sin convenio en este programa'}
+                  />
                   {PROGRAMA_LABEL[p]}
                   {(selectedGroup.programs[p]?.length ?? 0) > 1 && (
                     <span className={`text-[10px] px-1.5 rounded-full ${active ? 'bg-white/20' : 'bg-slate-100'}`}>
@@ -445,6 +452,14 @@ export function ChecklistTecnicoPage() {
           {entidad && checklistLoading && <div className="text-sm text-gray-400 px-2">Cargando…</div>}
 
           {entidad && checklist && (
+            <div
+              className="rounded-2xl border-2 p-3 space-y-3"
+              style={{ borderColor: PROGRAMA_VISUAL[programa].color, backgroundColor: PROGRAMA_VISUAL[programa].fondo }}
+            >
+            <ProgramaBanda programa={programa}>
+              <span className="text-gray-500">— cargando en</span>
+              <span className="font-semibold text-gov-navy">{checklist.entidad.nombre}</span>
+            </ProgramaBanda>
             <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4 items-start">
               <div className="space-y-4 min-w-0">
                 <ProgramaCard
@@ -503,6 +518,7 @@ export function ChecklistTecnicoPage() {
                   updateFn={(id, descripcion, fecha) => checklistTecnicoApi.corregirPedido(programa, entidad.id, id, { descripcion, fecha_pedido: fecha })}
                 />
               </div>
+            </div>
             </div>
           )}
         </>

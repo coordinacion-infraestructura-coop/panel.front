@@ -39,6 +39,44 @@ export function situacionObra(o: ObraPanel): SituacionObra {
   return 'sin_medicion'
 }
 
+// Subfiltros de "En ejecución" por tramo de avance (pedido del área, 2026-12-04 — spec v1.8.0
+// §6-bis): el tramo sale del avance VIGENTE (última medición), no del máximo histórico.
+// "al 0%" = en ejecución por debajo del 40%; "al 100%" = medición de 100% sin fecha de fin.
+export type TramoEjecucion = 'ejec_0' | 'ejec_40' | 'ejec_70' | 'ejec_100'
+export type FiltroObra = SituacionObra | TramoEjecucion
+const TRAMO_LABEL: Record<TramoEjecucion, string> = {
+  ejec_0: 'al 0% (menos de 40%)', ejec_40: 'al 40%', ejec_70: 'al 70%', ejec_100: 'al 100%',
+}
+
+export function tramoEjecucion(pct: number): TramoEjecucion {
+  if (pct >= 100) return 'ejec_100'
+  if (pct >= 70) return 'ejec_70'
+  if (pct >= 40) return 'ejec_40'
+  return 'ejec_0'
+}
+
+/** Filtro "Obra" de los paneles y del Tablero analítico: situación o tramo de ejecución. */
+export function cumpleFiltroObra(o: ObraPanel, f: FiltroObra | ''): boolean {
+  if (!f) return true
+  const sit = situacionObra(o)
+  if (f === 'sin_medicion' || f === 'en_ejecucion' || f === 'terminada') return sit === f
+  return sit === 'en_ejecucion' && tramoEjecucion(o.avance_obra_pct as number) === f
+}
+
+/** Opciones del <select> "Obra" (sin la opción vacía): los tramos van indentados bajo "En ejecución". */
+export function OpcionesFiltroObra() {
+  return (
+    <>
+      <option value="sin_medicion">{SITUACION_OBRA_LABEL.sin_medicion}</option>
+      <option value="en_ejecucion">{SITUACION_OBRA_LABEL.en_ejecucion} (todas)</option>
+      {(Object.keys(TRAMO_LABEL) as TramoEjecucion[]).map((k) => (
+        <option key={k} value={k}>{'   └ '}{TRAMO_LABEL[k]}</option>
+      ))}
+      <option value="terminada">{SITUACION_OBRA_LABEL.terminada}</option>
+    </>
+  )
+}
+
 export type SituacionHito = 'pagado' | 'medido' | 'pendiente'
 
 export function situacionHito(h: Pick<HitoObraPanel, 'fecha_acreditado' | 'fecha_medicion'>): SituacionHito {

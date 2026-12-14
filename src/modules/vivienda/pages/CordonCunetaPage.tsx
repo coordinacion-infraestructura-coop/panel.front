@@ -12,8 +12,8 @@ import {
 import { useFiltroTerritorialUrl } from '../../../shared/hooks/useFiltroTerritorialUrl'
 import { exportToXlsx } from '../../../shared/utils/exportTable'
 import {
-  AvanceCelda, HitosChips, ObraResumen, SITUACION_OBRA_LABEL, obraColumnasExcel, situacionObra,
-  type SituacionObra,
+  AvanceCelda, HitosChips, ObraResumen, OpcionesFiltroObra, obraColumnasExcel, cumpleFiltroObra,
+  type FiltroObra,
 } from '../avanceObra'
 import {
   DOCUMENTACION_PANEL_LABEL, documentacionPanel, labelConArea, tituloConArea,
@@ -25,6 +25,10 @@ import type {
   EstadoHistorialCC, PedidoCC,
   CatalogoEstadoExpediente,
 } from '../types/vivienda.types'
+import { PROGRAMA_VISUAL } from '../programaVisual'
+
+// Color del programa en encabezados y modales (referencia visual, spec checklist v1.8.0).
+const COLOR_PROGRAMA = PROGRAMA_VISUAL.cc.color
 
 // ── Helpers ──────────────────────────────────────────────────────────────────────
 
@@ -144,7 +148,7 @@ function EditModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50" role="dialog" aria-modal="true" aria-labelledby={`${uid}-t`} onClick={onClose}>
       <div className="bg-white rounded-lg w-[740px] max-w-[97vw] max-h-[92vh] overflow-y-auto shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="text-white px-4 py-3 flex items-center gap-3 rounded-t-lg sticky top-0 z-10" style={{ background: 'var(--color-gov-navy)' }}>
+        <div className="text-white px-4 py-3 flex items-center gap-3 rounded-t-lg sticky top-0 z-10" style={{ background: 'var(--color-gov-navy)', borderTop: `6px solid ${COLOR_PROGRAMA}` }}>
           <h3 id={`${uid}-t`} className="flex-1 font-semibold text-sm">Editar — {municipio.municipio}</h3>
           <button type="button" onClick={onClose} className="text-sky-300 hover:text-white text-xl leading-none" aria-label="Cerrar">✕</button>
         </div>
@@ -556,7 +560,7 @@ function DetailPanel({
       <div className="fixed inset-0 z-40 bg-black/30" onClick={onClose} aria-hidden="true" />
       <div className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-md bg-white shadow-2xl flex flex-col" role="dialog" aria-modal="true" aria-labelledby={`${uid}-t`}>
         {/* Header */}
-        <div className="px-5 py-4 flex items-start justify-between border-b border-slate-200" style={{ background: 'var(--color-gov-navy)' }}>
+        <div className="px-5 py-4 flex items-start justify-between border-b border-slate-200" style={{ background: 'var(--color-gov-navy)', borderTop: `6px solid ${COLOR_PROGRAMA}` }}>
           <div>
             <div className="text-[10px] font-semibold tracking-widest mb-0.5 text-gov-cyan uppercase">Cordón Cuneta</div>
             <h3 id={`${uid}-t`} className="text-white font-semibold text-sm uppercase">{municipio.municipio}</h3>
@@ -669,7 +673,7 @@ function GestionarEstadosModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50" role="dialog" aria-modal="true" aria-labelledby={`${uid}-t`}>
       <div className="bg-white rounded-lg w-[640px] max-w-[97vw] max-h-[90vh] overflow-y-auto shadow-xl">
-        <div className="text-white px-4 py-3 flex items-center gap-3 rounded-t-lg sticky top-0 z-10" style={{ background: 'var(--color-gov-navy)' }}>
+        <div className="text-white px-4 py-3 flex items-center gap-3 rounded-t-lg sticky top-0 z-10" style={{ background: 'var(--color-gov-navy)', borderTop: `6px solid ${COLOR_PROGRAMA}` }}>
           <h3 id={`${uid}-t`} className="flex-1 font-semibold text-sm">Gestionar estados — Cordón Cuneta</h3>
           <button onClick={onClose} className="text-sky-300 hover:text-white text-xl leading-none" aria-label="Cerrar">✕</button>
         </div>
@@ -730,7 +734,7 @@ function AgregarMunicipioModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50" role="dialog" aria-modal="true" aria-labelledby={`${uid}-t`}>
       <div className="bg-white rounded-lg w-[560px] max-w-[97vw] max-h-[90vh] overflow-y-auto shadow-xl">
-        <div className="text-white px-4 py-3 flex items-center gap-3 rounded-t-lg sticky top-0 z-10" style={{ background: 'var(--color-gov-navy)' }}>
+        <div className="text-white px-4 py-3 flex items-center gap-3 rounded-t-lg sticky top-0 z-10" style={{ background: 'var(--color-gov-navy)', borderTop: `6px solid ${COLOR_PROGRAMA}` }}>
           <h3 id={`${uid}-t`} className="flex-1 font-semibold text-sm">Agregar localidad — Cordón Cuneta</h3>
           <button onClick={onClose} className="text-sky-300 hover:text-white text-xl leading-none" aria-label="Cerrar">✕</button>
         </div>
@@ -878,7 +882,7 @@ export function CordonCunetaPage() {
   const estadosTecnico = useEstadosTecnico()
   const [etFilter, setEtFilter] = useState('')
   const [efFilter, setEfFilter] = useState('')
-  const [obraFilter, setObraFilter] = useState<SituacionObra | ''>('')
+  const [obraFilter, setObraFilter] = useState<FiltroObra | ''>('')
   const [docFilter, setDocFilter] = useState<DocumentacionPanel | ''>('')
   const docId = useId()
   const obraId = useId()
@@ -949,7 +953,7 @@ export function CordonCunetaPage() {
       if (ejFilter && String(m.ejuridico) !== ejFilter) return false
       if (etFilter && String(m.etecnico) !== etFilter) return false
       if (efFilter && String(m.efinanciero) !== efFilter) return false
-      if (obraFilter && situacionObra(m) !== obraFilter) return false
+      if (!cumpleFiltroObra(m, obraFilter)) return false
       if (docFilter && documentacionPanel(m) !== docFilter) return false
       return true
     })
@@ -1007,8 +1011,8 @@ export function CordonCunetaPage() {
   return (
     <div>
       {/* Título */}
-      <div className="mb-5">
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-gov-cyan mb-1">Programa Provincial — Secretaría de Vivienda</p>
+      <div className="mb-5 border-l-[6px] pl-3 py-1 rounded-sm" style={{ borderLeftColor: COLOR_PROGRAMA, backgroundColor: PROGRAMA_VISUAL.cc.fondo }}>
+        <p className="text-[10px] font-semibold uppercase tracking-widest mb-1" style={{ color: COLOR_PROGRAMA }}>Programa Provincial — Secretaría de Vivienda</p>
         <h2 className="text-xl font-bold text-gov-navy">Cordón Cuneta y Adoquinado</h2>
       </div>
 
@@ -1143,9 +1147,9 @@ export function CordonCunetaPage() {
         </div>
         <div className="flex items-center gap-2">
           <label htmlFor={obraId} className="text-xs font-bold uppercase text-gray-500 whitespace-nowrap">Obra</label>
-          <select id={obraId} value={obraFilter} onChange={(e) => setObraFilter(e.target.value as SituacionObra | '')} className="border border-slate-200 rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-gov-cyan">
+          <select id={obraId} value={obraFilter} onChange={(e) => setObraFilter(e.target.value as FiltroObra | '')} className="border border-slate-200 rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-gov-cyan">
             <option value="">— Todas —</option>
-            {(Object.keys(SITUACION_OBRA_LABEL) as SituacionObra[]).map((k) => <option key={k} value={k}>{SITUACION_OBRA_LABEL[k]}</option>)}
+            <OpcionesFiltroObra />
           </select>
         </div>
         <div className="flex items-center gap-2">

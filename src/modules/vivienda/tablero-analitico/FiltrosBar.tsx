@@ -1,7 +1,7 @@
 import { useId, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { checklistTecnicoApi } from '../api/vivienda.api'
-import { SITUACION_OBRA_LABEL, type SituacionObra } from '../avanceObra'
+import { OpcionesFiltroObra, type FiltroObra } from '../avanceObra'
 import {
   DOCUMENTACION_LABEL,
   PROGRAMAS,
@@ -173,11 +173,9 @@ export function FiltrosBar({
           ))}
         </select>
         <select aria-label="Situación de obra" className={selectCls} value={filtros.obra}
-          onChange={(e) => onChange({ obra: e.target.value as SituacionObra | '' })}>
+          onChange={(e) => onChange({ obra: e.target.value as FiltroObra | '' })}>
           <option value="">Obra</option>
-          {(Object.keys(SITUACION_OBRA_LABEL) as SituacionObra[]).map((k) => (
-            <option key={k} value={k}>{SITUACION_OBRA_LABEL[k]}</option>
-          ))}
+          <OpcionesFiltroObra />
         </select>
       </Fila>
 
