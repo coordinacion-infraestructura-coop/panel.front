@@ -332,7 +332,7 @@ export function FichaLocalidadPage() {
               </div>
               <div className="bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 min-w-[100px]">
                 <div className="text-xl font-extrabold text-gov-navy leading-none">
-                  {(ficha.cordobaHogar ? 1 : 0) + (ficha.cordonCuneta ? 1 : 0) + ficha.miLugar.length}
+                  {ficha.cordobaHogar.length + ficha.cordonCuneta.length + ficha.miLugar.length}
                 </div>
                 <div className="text-[10px] uppercase tracking-wide text-gray-400 mt-1">Programas DGV</div>
               </div>
@@ -379,28 +379,32 @@ export function FichaLocalidadPage() {
             <div className="px-6 py-5">
               <SectionHeader icon="🏠" title="Vivienda — DGV" />
               <div className="flex flex-col gap-2.5">
-                {ficha.cordonCuneta && (
-                  <div className="border border-slate-200 rounded-lg p-3.5">
-                    <div className="flex justify-between items-center">
-                      <b className="text-base text-gov-navy">Cordón Cuneta</b>
-                      <EstadoChip label={ficha.cordonCuneta.estado_general} bg={ficha.cordonCuneta.estado_bg} />
+                {ficha.cordonCuneta.map((cc, i) => (
+                  <div key={`cc-${i}`} className="border border-slate-200 rounded-lg p-3.5">
+                    <div className="flex justify-between items-center gap-2">
+                      <b className="text-base text-gov-navy">
+                        Cordón Cuneta <span className="font-mono text-xs font-normal text-gray-500">Expte. {cc.expediente}</span>
+                      </b>
+                      <EstadoChip label={cc.estado_general} bg={cc.estado_bg} />
                     </div>
                     <p className="text-sm text-gray-500 mt-1.5">
-                      Monto {ficha.cordonCuneta.monto} · Avance {ficha.cordonCuneta.avance} · {ficha.cordonCuneta.volumen}
+                      Monto {cc.monto} · Avance {cc.avance} · {cc.volumen}
                     </p>
                   </div>
-                )}
-                {ficha.cordobaHogar && (
-                  <div className="border border-slate-200 rounded-lg p-3.5">
-                    <div className="flex justify-between items-center">
-                      <b className="text-base text-gov-navy">Córdoba Hogar</b>
-                      <EstadoChip label={ficha.cordobaHogar.estado_general} bg={ficha.cordobaHogar.estado_bg} />
+                ))}
+                {ficha.cordobaHogar.map((ch, i) => (
+                  <div key={`ch-${i}`} className="border border-slate-200 rounded-lg p-3.5">
+                    <div className="flex justify-between items-center gap-2">
+                      <b className="text-base text-gov-navy">
+                        Córdoba Hogar <span className="font-mono text-xs font-normal text-gray-500">Expte. {ch.expediente}</span>
+                      </b>
+                      <EstadoChip label={ch.estado_general} bg={ch.estado_bg} />
                     </div>
                     <p className="text-sm text-gray-500 mt-1.5">
-                      Monto {ficha.cordobaHogar.monto} · Viviendas {ficha.cordobaHogar.casas} · Avance {ficha.cordobaHogar.avance}
+                      Monto {ch.monto} · Viviendas {ch.casas} · Avance {ch.avance}
                     </p>
                   </div>
-                )}
+                ))}
                 {ficha.miLugar.map((m, i) => (
                   <div key={i} className="border border-slate-200 rounded-lg p-3.5">
                     <div className="flex justify-between items-center">
@@ -410,7 +414,7 @@ export function FichaLocalidadPage() {
                     <p className="text-sm text-gray-500 mt-1.5">Lotes {m.lotes} · Monto {m.monto} · Avance {m.avance}</p>
                   </div>
                 ))}
-                {!ficha.cordonCuneta && !ficha.cordobaHogar && ficha.miLugar.length === 0 && (
+                {ficha.cordonCuneta.length === 0 && ficha.cordobaHogar.length === 0 && ficha.miLugar.length === 0 && (
                   <p className="text-sm text-gray-400 italic">Sin programas de Vivienda cargados para esta localidad.</p>
                 )}
               </div>

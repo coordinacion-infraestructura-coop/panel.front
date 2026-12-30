@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { informeLocalidadesApi, programasApi } from '../api/vivienda.api'
 import { exportToXlsx } from '../../../shared/utils/exportTable'
+import type { ExpedienteInforme } from '../types/vivienda.types'
 
 function fmtMonto(n: number) {
   if (!n) return '—'
@@ -65,6 +66,21 @@ function ProgramaKPICard({ card }: { card: ProgramCard }) {
   )
 }
 
+/** "0135-047383/2026 (6 viv., TC) · 0135-048022/2026 (4 viv.)" para el Excel del informe. */
+function textoExpedientes(exps: ExpedienteInforme[] | undefined, unidad: string): string {
+  return (exps ?? [])
+    .map((e) => {
+      const extra = [e.cantidad != null && e.cantidad !== '' ? `${e.cantidad} ${unidad}` : null, e.estado].filter(Boolean).join(', ')
+      return `${e.expediente || 'Sin expediente'}${extra ? ` (${extra})` : ''}`
+    })
+    .join(' · ')
+}
+
+/** "N expedientes" bajo la cantidad de localidades, sólo cuando difieren (D2). */
+function subExpedientes(localidades: number | undefined, expedientes: number | undefined): string | undefined {
+  return expedientes != null && expedientes !== localidades ? `${expedientes} expedientes` : undefined
+}
+
 export function ProgramasPage() {
   const { data: tablero, isLoading, isError } = useQuery({
     queryKey: ['programas-tablero'],
@@ -88,6 +104,9 @@ export function ProgramasPage() {
         'Metros Lineales Cordón Cuneta': f.ml_cordon_cuneta ?? '',
         'Tiene Viviendas (SI/NO)': f.tiene_viviendas ? 'SI' : 'NO',
         'Cantidad de Viviendas': f.cantidad_viviendas ?? '',
+        // Una localidad puede tener varios expedientes (spec varios-expedientes-por-localidad, D3).
+        'Expedientes Cordón Cuneta': textoExpedientes(f.expedientes_cc, 'm'),
+        'Expedientes Córdoba Hogar': textoExpedientes(f.expedientes_ch, 'viv.'),
       }))
       exportToXlsx(
         rows,
@@ -128,7 +147,7 @@ export function ProgramasPage() {
       loading: isLoading,
       error: isError,
       kpis: [
-        { label: 'Localidades', value: ch?.localidades ?? 0 },
+        { label: 'Localidades', value: ch?.localidades ?? 0, sub: subExpedientes(ch?.localidades, ch?.expedientes) },
         {
           label: 'Viviendas anunciadas',
           value: (ch?.total_casas ?? 0).toLocaleString('es-AR'),
@@ -136,7 +155,7 @@ export function ProgramasPage() {
         },
         {
           label: 'OK Gobernación',
-          value: ch?.localidades ? `${ch.con_ok_gob} / ${ch.localidades}` : '—',
+          value: ch?.expedientes ? `${ch.con_ok_gob} / ${ch.expedientes}` : '—',
           sub: `con expediente: ${ch?.con_expediente ?? 0}`,
         },
         { label: 'Inversión total', value: fmtMonto(ch?.monto ?? 0) },
@@ -151,14 +170,14 @@ export function ProgramasPage() {
       loading: isLoading,
       error: isError,
       kpis: [
-        { label: 'Municipios', value: cc?.municipios ?? 0 },
+        { label: 'Municipios', value: cc?.municipios ?? 0, sub: subExpedientes(cc?.municipios, cc?.expedientes) },
         {
           label: 'Con expediente',
-          value: cc?.municipios ? `${cc.con_expediente} / ${cc.municipios}` : '—',
+          value: cc?.expedientes ? `${cc.con_expediente} / ${cc.expedientes}` : '—',
         },
         {
           label: 'Convenio firmado',
-          value: cc?.municipios ? `${cc.convenio_firmado} / ${cc.municipios}` : '—',
+          value: cc?.expedientes ? `${cc.convenio_firmado} / ${cc.expedientes}` : '—',
           sub: 'OK Gobernación',
         },
         { label: 'Monto comprometido', value: fmtMonto(cc?.monto ?? 0) },

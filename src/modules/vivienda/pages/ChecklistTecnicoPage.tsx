@@ -143,6 +143,7 @@ export function ChecklistTecnicoPage() {
     // en CH). Sin id_geo resuelto cae al texto normalizado, como antes.
     const upsert = (
       programa: ProgramaChecklist, id: string, nombre: string, departamento: string | null, idGeo: string | null,
+      expediente: string | null | undefined,
     ) => {
       const key = idGeo ? `geo:${idGeo}` : `txt:${normalize(nombre)}|${normalize(departamento ?? '')}`
       let g = map.get(key)
@@ -151,10 +152,12 @@ export function ChecklistTecnicoPage() {
         map.set(key, g)
       }
       const lista = g.programs[programa] ?? []
-      lista.push({ id, nombre })
+      // CC/CH: varias filas de la misma localidad sólo se distinguen por el expediente;
+      // ML ya trae el nombre del loteo.
+      lista.push({ id, nombre: programa !== 'ml' && expediente ? `Expte. ${expediente}` : nombre })
       g.programs[programa] = lista
     }
-    for (const e of entidades ?? []) upsert(e.programa, e.id, e.nombre, e.departamento, e.id_geo)
+    for (const e of entidades ?? []) upsert(e.programa, e.id, e.nombre, e.departamento, e.id_geo, e.expediente)
     return [...map.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
   }, [entidades])
 

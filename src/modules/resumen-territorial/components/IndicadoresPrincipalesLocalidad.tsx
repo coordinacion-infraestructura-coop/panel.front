@@ -27,8 +27,13 @@ import type { ResumenLocalidad } from '../types/resumenTerritorial.types'
 import { puedeVerRuta, type AreaAcceso } from '../../../shared/utils/permisos'
 
 export interface ConteosPrincipalesLocalidad {
+  /** CC / CH: localidades distintas con el programa (D2 de spec
+   * varios-expedientes-por-localidad); `ccExpedientes`/`chExpedientes` cuentan
+   * las filas, porque una localidad puede tener varios expedientes. */
   cc: number
   ch: number
+  ccExpedientes: number
+  chExpedientes: number
   gas: number
   atp: number
   demandasGenerales: number
@@ -42,6 +47,8 @@ export interface ConteosPrincipalesLocalidad {
 export function contarProgramasAgregado(localidades: ResumenLocalidad[]): ConteosPrincipalesLocalidad {
   const contar = (id: string) =>
     localidades.reduce((s, loc) => s + loc.programas.filter((p) => p.programa === id).length, 0)
+  const contarLocalidades = (id: string) =>
+    localidades.filter((loc) => loc.programas.some((p) => p.programa === id)).length
   // "gestiones" es distinto a CC/CH/Gas/ATP: cada fila es un ROLLUP por
   // localidad (`_map_privada_payload` en service.py), no una entidad real —
   // el total de demandas real viaja en `privada_conteos.total`, contar filas
@@ -58,12 +65,19 @@ export function contarProgramasAgregado(localidades: ResumenLocalidad[]): Conteo
       0,
     )
   return {
-    cc: contar('cordon_cuneta'),
-    ch: contar('cordoba_hogar'),
+    cc: contarLocalidades('cordon_cuneta'),
+    ch: contarLocalidades('cordoba_hogar'),
+    ccExpedientes: contar('cordon_cuneta'),
+    chExpedientes: contar('cordoba_hogar'),
     gas: contar('acciones_territorio'),
     atp: contar('atp'),
     demandasGenerales: contarGestiones(),
   }
+}
+
+/** "N expedientes" sólo cuando difiere de la cantidad de localidades (D2). */
+function subExpedientes(localidades: number, expedientes: number): string | undefined {
+  return expedientes !== localidades ? `${expedientes} expedientes` : undefined
 }
 
 export function contarProgramasLocalidad(loc: ResumenLocalidad): ConteosPrincipalesLocalidad {
@@ -144,6 +158,7 @@ function TarjetaIndicador({
   value,
   nd,
   hint,
+  sub,
   to,
 }: {
   badge: string
@@ -152,6 +167,8 @@ function TarjetaIndicador({
   value: string | number
   nd?: boolean
   hint?: string
+  /** Aclaración chica bajo el número (ej. "3 expedientes"). */
+  sub?: string
   /** Ruta al listado del indicador — la tarjeta entera pasa a ser un link. */
   to?: string
 }) {
@@ -178,6 +195,7 @@ function TarjetaIndicador({
       >
         {value}
       </b>
+      {sub && <small className="relative block mt-1 text-[10px] font-semibold text-gray-500">{sub}</small>}
       {to && (
         <span className="absolute bottom-2 right-3 text-[10px] font-semibold text-gov-blue opacity-60 transition-opacity group-hover:opacity-100">
           Ver listado →
@@ -318,8 +336,8 @@ export function IndicadoresPrincipales({
           </span>
         </p>
         <div className="flex flex-wrap gap-3">
-          <TarjetaIndicador badge="CC" color={COLOR.cc} label="Cordón Cuneta" value={conteos.cc} to={enlaces.cc} />
-          <TarjetaIndicador badge="CH" color={COLOR.ch} label="Córdoba Hogar" value={conteos.ch} to={enlaces.ch} />
+          <TarjetaIndicador badge="CC" color={COLOR.cc} label="Cordón Cuneta" value={conteos.cc} to={enlaces.cc} sub={subExpedientes(conteos.cc, conteos.ccExpedientes)} />
+          <TarjetaIndicador badge="CH" color={COLOR.ch} label="Córdoba Hogar" value={conteos.ch} to={enlaces.ch} sub={subExpedientes(conteos.ch, conteos.chExpedientes)} />
           <TarjetaIndicador badge="GAS" color={COLOR.gas} label="Gas" value={conteos.gas} to={enlaces.gas} />
           <TarjetaIndicador badge="ATP" color={COLOR.atp} label="Compromisos Gobernador" value={conteos.atp} to={enlaces.atp} />
           <TarjetaIndicador

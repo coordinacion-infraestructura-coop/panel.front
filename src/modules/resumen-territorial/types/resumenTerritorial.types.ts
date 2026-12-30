@@ -40,6 +40,8 @@ export interface ResumenPrograma {
   monto: number | null
   monto_entregado: number | null
   expediente: string | null
+  // Córdoba Hogar: viviendas de este expediente (una localidad puede tener varios).
+  cantidad_viviendas?: number | null
   privada_conteos: PrivadaConteos | null
 }
 

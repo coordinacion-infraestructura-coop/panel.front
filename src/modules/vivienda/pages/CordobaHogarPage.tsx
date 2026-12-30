@@ -6,6 +6,10 @@ import { usePortalUser } from '../../../shared/hooks/usePortalUser'
 import { puedeAdministrarCatalogosChecklist, puedeEditarArea } from '../../../shared/utils/permisos'
 import { normalizeName } from '../../../shared/utils/normalizeName'
 import {
+  agruparPorLocalidad, AvisoLocalidadConExpedientes, BadgeExpedientes, claveLocalidad, conExpediente, conflictoExpediente,
+  type ConflictoExpediente,
+} from '../expedientesPorLocalidad'
+import {
   CAMPO_TECNICO_CHECKLIST, TecnicoBadge, TecnicoSoloLectura, avanceTecnico, tecnicoLabel, tecnicoOrden,
   useEstadosTecnico,
 } from '../estadoTecnico'
@@ -55,6 +59,9 @@ function extractErrorMessage(err: unknown, fallback: string) {
   if (status === 403) return 'No tenés permisos para realizar esta acción.'
   const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
   if (typeof detail === 'string') return detail
+  // Errores con código del backend (EXPEDIENTE_DUPLICADO, EXPEDIENTE_REQUERIDO, ESTADO_EN_USO...): su mensaje ya es legible.
+  const mensaje = (detail as { message?: unknown } | null)?.message
+  if (detail && typeof detail === 'object' && !Array.isArray(detail) && typeof mensaje === 'string') return mensaje
   if (status === 409) return 'Este registro está en uso y no puede eliminarse.'
   if (Array.isArray(detail)) {
     const FIELD_LABELS: Record<string, string> = {
@@ -185,7 +192,7 @@ function EditModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50" role="dialog" aria-modal="true" aria-labelledby={`${uid}-t`} onClick={onClose}>
       <div className="bg-white rounded-lg w-[740px] max-w-[97vw] max-h-[92vh] overflow-y-auto shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="text-white px-4 py-3 flex items-center gap-3 rounded-t-lg sticky top-0 z-10" style={{ background: 'var(--color-gov-navy)', borderTop: `6px solid ${COLOR_PROGRAMA}` }}>
-          <h3 id={`${uid}-t`} className="flex-1 font-semibold text-sm">Editar — {localidad.localidad}</h3>
+          <h3 id={`${uid}-t`} className="flex-1 font-semibold text-sm">Editar — {conExpediente(localidad.localidad, localidad.expediente)}</h3>
           <button type="button" onClick={onClose} className="text-sky-300 hover:text-white text-xl leading-none" aria-label="Cerrar">✕</button>
         </div>
         <div className="p-5 space-y-4">
@@ -492,7 +499,7 @@ function DetailPanel({
         <div className="px-5 py-4 flex items-start justify-between border-b border-slate-200" style={{ background: 'var(--color-gov-navy)', borderTop: `6px solid ${COLOR_PROGRAMA}` }}>
           <div>
             <div className="text-[10px] font-semibold tracking-widest mb-0.5 text-gov-cyan uppercase">Córdoba Hogar</div>
-            <h3 id={`${uid}-t`} className="text-white font-semibold text-sm uppercase">{localidad.localidad}</h3>
+            <h3 id={`${uid}-t`} className="text-white font-semibold text-sm uppercase">{conExpediente(localidad.localidad, localidad.expediente)}</h3>
             {localidad.departamento && <p className="text-xs mt-0.5 text-white/60 uppercase">{localidad.departamento}</p>}
           </div>
           <button onClick={onClose} className="text-sky-300 hover:text-white text-xl leading-none ml-4 mt-0.5 transition-colors" aria-label="Cerrar">✕</button>
@@ -705,17 +712,18 @@ function GestionarParametrosModal({
 // ── Agregar localidad modal ──────────────────────────────────────────────────────
 
 function AgregarLocalidadModal({
-  estados, montoPorCasa, onClose, onEditExisting,
+  estados, registros, montoPorCasa, onClose, onEditExisting,
 }: {
   estados: EstadoCH[]; montoPorCasa: number; onClose: () => void
   onEditExisting: (id: string) => void
+  registros: LocalidadCH[]
 }) {
   const uid = useId()
   const queryClient = useQueryClient()
   const today = new Date().toISOString().split('T')[0]
   const [form, setForm] = useState<LocalidadCHCreate>({ localidad: '', departamento: '', fecha_anuncio: today })
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [duplicateId, setDuplicateId] = useState<string | null>(null)
+  const [conflicto, setConflicto] = useState<ConflictoExpediente | null>(null)
 
   const { data: geoList = [], isLoading: geoLoading } = useQuery({
     queryKey: ['ch-geo'],
@@ -729,10 +737,9 @@ function AgregarLocalidadModal({
       onClose()
     },
     onError: (err: unknown) => {
-      const detail = (err as { response?: { data?: { detail?: { code?: string; existing_id?: string } } } })
-        ?.response?.data?.detail
-      if (detail?.code === 'LOCALIDAD_DUPLICADA' && detail.existing_id) {
-        setDuplicateId(detail.existing_id)
+      const conf = conflictoExpediente(err)
+      if (conf) {
+        setConflicto(conf)
         return
       }
       setSaveError(extractErrorMessage(err, 'Error al crear la localidad.'))
@@ -853,20 +860,23 @@ function AgregarLocalidadModal({
             </div>
           </div>
           {saveError && <p role="alert" className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{saveError}</p>}
-          {duplicateId && (
+          {form.localidad && (
+            <AvisoLocalidadConExpedientes
+              existentes={registros.filter((r) => claveLocalidad(r.localidad, r.departamento) === claveLocalidad(form.localidad, form.departamento))}
+            />
+          )}
+          {conflicto && (
             <div role="alert" className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-300 rounded px-3 py-2.5">
-              <p className="text-xs text-amber-800 font-medium">
-                Esta localidad ya existe en el panel.
-              </p>
+              <p className="text-xs text-amber-800 font-medium">{conflicto.mensaje}</p>
               <div className="flex gap-2 flex-shrink-0">
                 <button
-                  onClick={() => setDuplicateId(null)}
+                  onClick={() => setConflicto(null)}
                   className="px-3 py-1 text-xs rounded border border-amber-300 text-amber-700 hover:bg-amber-100 transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
-                  onClick={() => onEditExisting(duplicateId)}
+                  onClick={() => onEditExisting(conflicto.existingId)}
                   className="px-3 py-1 text-xs rounded text-white hover:opacity-90 transition-colors"
                   style={{ background: 'var(--color-gov-navy)' }}
                 >
@@ -977,6 +987,11 @@ export function CordobaHogarPage() {
     setLocalidad: setSearch,
   })
 
+  // Varios expedientes por localidad (spec varios-expedientes-por-localidad): "N exptes." junto al nombre.
+  const porLocalidad = useMemo(
+    () => agruparPorLocalidad(localidades, (r) => r.localidad, (r) => r.departamento),
+    [localidades],
+  )
   const filtered = useMemo(() => {
     const q = search.toLowerCase()
     return localidades.filter((l) => {
@@ -1276,6 +1291,7 @@ export function CordobaHogarPage() {
                         title="Ver historial"
                       >
                         {l.localidad}
+                        <BadgeExpedientes cantidad={porLocalidad.get(claveLocalidad(l.localidad, l.departamento))?.length ?? 0} />
                         <span className="block text-[9px] font-normal text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity leading-none">Ver historial</span>
                       </button>
                     </td>
@@ -1384,6 +1400,7 @@ export function CordobaHogarPage() {
       {showAgregar && (
         <AgregarLocalidadModal
           estados={estados}
+          registros={localidades}
           montoPorCasa={montoPorCasa}
           onClose={() => setShowAgregar(false)}
           onEditExisting={(id) => {

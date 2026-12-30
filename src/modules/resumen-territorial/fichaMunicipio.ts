@@ -192,8 +192,9 @@ export interface FichaMunicipio {
     legislador_departamental: string
     partido_legislador: string
   }
-  cordobaHogar: null | { fecha_anuncio: string; monto: string; casas: string; ok_gob: string; estado_general: string; estado_bg: string | null; avance: string }
-  cordonCuneta: null | { monto: string; estado_general: string; estado_bg: string | null; updated_at: string; volumen: string; avance: string; ok_gob: string }
+  // Una entrada por expediente: una localidad puede tener varios (spec varios-expedientes-por-localidad).
+  cordobaHogar: { expediente: string; fecha_anuncio: string; monto: string; casas: string; ok_gob: string; estado_general: string; estado_bg: string | null; avance: string }[]
+  cordonCuneta: { expediente: string; monto: string; estado_general: string; estado_bg: string | null; updated_at: string; volumen: string; avance: string; ok_gob: string }[]
   miLugar: { lotes: string; monto: string; etecnico: string; ejuridico: string; efinanciero: string; estado_general: string; estado_bg: string | null; avance: string; updated_at: string; ok_gob: string }[]
   gestiones: { total: number; filas: GestionFila[] }
   gasifera: { total: number; filas: GasiferaFila[] }
@@ -314,8 +315,8 @@ export async function armarFichaMunicipio(
   const chEstados: EstadoCH[] = chPanel?.estados ?? []
   const ccEstados: EstadoCC[] = ccPanel?.estados ?? []
 
-  const chRow = (chPanel?.localidades ?? []).find((x) => norm(x.localidad) === nl)
-  const ccRow = (ccPanel?.municipios ?? []).find((x) => norm(x.municipio) === nl)
+  const chRows = (chPanel?.localidades ?? []).filter((x) => norm(x.localidad) === nl)
+  const ccRows = (ccPanel?.municipios ?? []).filter((x) => norm(x.municipio) === nl)
   const mlRows = (mlProyectos ?? []).filter((p) => norm(p.localidad_nombre) === nl)
 
   // Por gestión: último movimiento (join por id_gestión, evento más reciente por
@@ -354,7 +355,8 @@ export async function armarFichaMunicipio(
       legislador_departamental: di?.legislador_departamental ?? '—',
       partido_legislador: di?.partido_politico ?? '—',
     },
-    cordobaHogar: chRow ? {
+    cordobaHogar: chRows.map((chRow) => ({
+      expediente: chRow.expediente || 'Sin expediente',
       fecha_anuncio: fmtFecha(chRow.fecha_anuncio),
       monto: fmtNum(chRow.monto),
       casas: fmtNum(chRow.cantidad_casas),
@@ -362,8 +364,9 @@ export async function armarFichaMunicipio(
       estado_general: labelEstado(chRow.estado_general, chEstados),
       estado_bg: bgEstado(chRow.estado_general, chEstados),
       avance: avancePct(chRow.estado_general, chEstados),
-    } : null,
-    cordonCuneta: ccRow ? {
+    })),
+    cordonCuneta: ccRows.map((ccRow) => ({
+      expediente: ccRow.expediente || 'Sin expediente',
       monto: fmtNum(ccRow.monto),
       estado_general: labelEstado(ccRow.estado_general, ccEstados),
       estado_bg: bgEstado(ccRow.estado_general, ccEstados),
@@ -374,7 +377,7 @@ export async function armarFichaMunicipio(
       ].filter(Boolean).join(' · ') || '—',
       avance: avancePct(ccRow.estado_general, ccEstados),
       ok_gob: ccRow.ok_gob || '—',
-    } : null,
+    })),
     miLugar: mlRows.map((p) => ({
       lotes: fmtNum(p.lotes),
       monto: fmtNum(p.monto),
@@ -559,7 +562,7 @@ export async function fichaMunicipioPdf(f: FichaMunicipio): Promise<void> {
   y += 14
 
   // ── Franja de KPIs ──
-  const progDgv = (f.cordobaHogar ? 1 : 0) + (f.cordonCuneta ? 1 : 0) + f.miLugar.length
+  const progDgv = f.cordobaHogar.length + f.cordonCuneta.length + f.miLugar.length
   const kpis: [string, string][] = [
     ['Habitantes', f.demografica.habitantes],
     ['Electores', f.demografica.electores],
@@ -589,23 +592,31 @@ export async function fichaMunicipioPdf(f: FichaMunicipio): Promise<void> {
   kv('Visita del gobernador', textoVisitaGobernador(f))
 
   heading('Córdoba Hogar · DGV')
-  if (f.cordobaHogar) {
-    kv('Fecha de anuncio', f.cordobaHogar.fecha_anuncio)
-    kv('Monto', f.cordobaHogar.monto)
-    kv('Viviendas', f.cordobaHogar.casas)
-    kv('Ok Ministro', f.cordobaHogar.ok_gob)
-    kv('Estado General', f.cordobaHogar.estado_general, f.cordobaHogar.estado_bg)
-    kv('Porcentaje de avance', f.cordobaHogar.avance)
+  if (f.cordobaHogar.length) {
+    f.cordobaHogar.forEach((ch, i) => {
+      if (i) { ensure(10); y += 8 }
+      kv('Expediente', ch.expediente)
+      kv('Fecha de anuncio', ch.fecha_anuncio)
+      kv('Monto', ch.monto)
+      kv('Viviendas', ch.casas)
+      kv('Ok Ministro', ch.ok_gob)
+      kv('Estado General', ch.estado_general, ch.estado_bg)
+      kv('Porcentaje de avance', ch.avance)
+    })
   } else vacio()
 
   heading('Cordón Cuneta · DGV')
-  if (f.cordonCuneta) {
-    kv('Monto', f.cordonCuneta.monto)
-    kv('Estado General', f.cordonCuneta.estado_general, f.cordonCuneta.estado_bg)
-    kv('Última modificación', f.cordonCuneta.updated_at)
-    kv('Volumen', f.cordonCuneta.volumen)
-    kv('Porcentaje de avance', f.cordonCuneta.avance)
-    kv('Ok Gobernador', f.cordonCuneta.ok_gob)
+  if (f.cordonCuneta.length) {
+    f.cordonCuneta.forEach((cc, i) => {
+      if (i) { ensure(10); y += 8 }
+      kv('Expediente', cc.expediente)
+      kv('Monto', cc.monto)
+      kv('Estado General', cc.estado_general, cc.estado_bg)
+      kv('Última modificación', cc.updated_at)
+      kv('Volumen', cc.volumen)
+      kv('Porcentaje de avance', cc.avance)
+      kv('Ok Gobernador', cc.ok_gob)
+    })
   } else vacio()
 
   heading('Programa Mi Lugar · DGV')
@@ -764,24 +775,26 @@ export function fichaMunicipioXlsx(f: FichaMunicipio): void {
     { Campo: 'Legislador Departamental', Valor: f.demografica.legislador_departamental },
     { Campo: 'Visita del gobernador', Valor: textoVisitaGobernador(f) },
     {},
-    { Campo: 'Córdoba Hogar', Valor: f.cordobaHogar ? '' : '—' },
-    ...(f.cordobaHogar ? [
-      { Campo: '  Fecha de anuncio', Valor: f.cordobaHogar.fecha_anuncio },
-      { Campo: '  Monto', Valor: f.cordobaHogar.monto },
-      { Campo: '  Viviendas', Valor: f.cordobaHogar.casas },
-      { Campo: '  Ok Ministro', Valor: f.cordobaHogar.ok_gob },
-      { Campo: '  Estado General', Valor: f.cordobaHogar.estado_general },
-      { Campo: '  Avance', Valor: f.cordobaHogar.avance },
-    ] : []),
+    { Campo: 'Córdoba Hogar', Valor: f.cordobaHogar.length ? '' : '—' },
+    ...f.cordobaHogar.flatMap((ch) => [
+      { Campo: '  Expediente', Valor: ch.expediente },
+      { Campo: '  Fecha de anuncio', Valor: ch.fecha_anuncio },
+      { Campo: '  Monto', Valor: ch.monto },
+      { Campo: '  Viviendas', Valor: ch.casas },
+      { Campo: '  Ok Ministro', Valor: ch.ok_gob },
+      { Campo: '  Estado General', Valor: ch.estado_general },
+      { Campo: '  Avance', Valor: ch.avance },
+    ]),
     {},
-    { Campo: 'Cordón Cuneta', Valor: f.cordonCuneta ? '' : '—' },
-    ...(f.cordonCuneta ? [
-      { Campo: '  Monto', Valor: f.cordonCuneta.monto },
-      { Campo: '  Estado General', Valor: f.cordonCuneta.estado_general },
-      { Campo: '  Última modificación', Valor: f.cordonCuneta.updated_at },
-      { Campo: '  Volumen', Valor: f.cordonCuneta.volumen },
-      { Campo: '  Avance', Valor: f.cordonCuneta.avance },
-    ] : []),
+    { Campo: 'Cordón Cuneta', Valor: f.cordonCuneta.length ? '' : '—' },
+    ...f.cordonCuneta.flatMap((cc) => [
+      { Campo: '  Expediente', Valor: cc.expediente },
+      { Campo: '  Monto', Valor: cc.monto },
+      { Campo: '  Estado General', Valor: cc.estado_general },
+      { Campo: '  Última modificación', Valor: cc.updated_at },
+      { Campo: '  Volumen', Valor: cc.volumen },
+      { Campo: '  Avance', Valor: cc.avance },
+    ]),
     {},
     { Campo: 'Mi Lugar', Valor: f.miLugar.length ? '' : '—' },
     ...f.miLugar.flatMap((m, i) => [

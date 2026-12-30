@@ -157,6 +157,9 @@ function extractErrorMessage(err: unknown, fallback: string) {
   if (status === 403) return 'No tenés permisos para realizar esta acción.'
   const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
   if (typeof detail === 'string') return detail
+  // Errores con código del backend (EXPEDIENTE_DUPLICADO, EXPEDIENTE_REQUERIDO, ESTADO_EN_USO...): su mensaje ya es legible.
+  const mensaje = (detail as { message?: unknown } | null)?.message
+  if (detail && typeof detail === 'object' && !Array.isArray(detail) && typeof mensaje === 'string') return mensaje
   if (status === 409) return 'Este registro está en uso y no puede eliminarse.'
   if (Array.isArray(detail)) {
     return detail

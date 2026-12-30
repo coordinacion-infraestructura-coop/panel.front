@@ -13,7 +13,8 @@ export interface Programa {
 /** KPIs agregados del Tablero de Programas — endpoint propio, accesible con cualquier área de Vivienda. */
 export interface TableroVivienda {
   cordon_cuneta: {
-    municipios: number
+    municipios: number // localidades distintas (spec varios-expedientes-por-localidad, D2)
+    expedientes: number // filas: una localidad puede tener varios expedientes
     con_expediente: number
     convenio_firmado: number
     monto: number
@@ -21,7 +22,8 @@ export interface TableroVivienda {
     en_tc: number
   }
   cordoba_hogar: {
-    localidades: number
+    localidades: number // localidades distintas (D2)
+    expedientes: number
     total_casas: number
     con_ok_gob: number
     con_expediente: number
@@ -591,6 +593,15 @@ export interface LocalidadInformeRow {
   ml_cordon_cuneta: number | null
   tiene_viviendas: boolean
   cantidad_viviendas: number | null
+  // Un renglón por expediente: una localidad puede tener varios (spec varios-expedientes-por-localidad, D3).
+  expedientes_cc?: ExpedienteInforme[]
+  expedientes_ch?: ExpedienteInforme[]
+}
+
+export interface ExpedienteInforme {
+  expediente: string | null
+  cantidad: number | string | null // metros lineales (CC) o viviendas (CH)
+  estado: string | null
 }
 
 // ── Shared ───────────────────────────────────────────────────────────────────────
@@ -674,6 +685,8 @@ export interface EntidadChecklistItem {
   // Resuelto contra viv_geo_localidades (ADR-024) — permite agrupar la misma
   // localidad real entre CC/CH/ML aunque el texto crudo difiera.
   id_geo: string | null
+  // Distingue varios expedientes de la misma localidad (spec varios-expedientes-por-localidad).
+  expediente?: string | null
 }
 
 export interface PedidoChecklist {

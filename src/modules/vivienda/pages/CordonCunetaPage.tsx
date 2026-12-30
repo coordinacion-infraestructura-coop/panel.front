@@ -6,6 +6,10 @@ import { usePortalUser } from '../../../shared/hooks/usePortalUser'
 import { puedeAdministrarCatalogosChecklist, puedeEditarArea } from '../../../shared/utils/permisos'
 import { normalizeName } from '../../../shared/utils/normalizeName'
 import {
+  agruparPorLocalidad, AvisoLocalidadConExpedientes, BadgeExpedientes, claveLocalidad, conExpediente, conflictoExpediente,
+  type ConflictoExpediente,
+} from '../expedientesPorLocalidad'
+import {
   CAMPO_TECNICO_CHECKLIST, TecnicoBadge, TecnicoSoloLectura, avanceTecnico, tecnicoLabel, tecnicoOrden,
   useEstadosTecnico,
 } from '../estadoTecnico'
@@ -60,6 +64,9 @@ function extractErrorMessage(err: unknown, fallback: string) {
   if (status === 403) return 'No tenés permisos para realizar esta acción.'
   const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
   if (typeof detail === 'string') return detail
+  // Errores con código del backend (EXPEDIENTE_DUPLICADO, EXPEDIENTE_REQUERIDO, ESTADO_EN_USO...): su mensaje ya es legible.
+  const mensaje = (detail as { message?: unknown } | null)?.message
+  if (detail && typeof detail === 'object' && !Array.isArray(detail) && typeof mensaje === 'string') return mensaje
   if (status === 409) return 'Este registro está en uso y no puede eliminarse.'
   if (detail) return JSON.stringify(detail)
   return fallback
@@ -149,7 +156,7 @@ function EditModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50" role="dialog" aria-modal="true" aria-labelledby={`${uid}-t`} onClick={onClose}>
       <div className="bg-white rounded-lg w-[740px] max-w-[97vw] max-h-[92vh] overflow-y-auto shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="text-white px-4 py-3 flex items-center gap-3 rounded-t-lg sticky top-0 z-10" style={{ background: 'var(--color-gov-navy)', borderTop: `6px solid ${COLOR_PROGRAMA}` }}>
-          <h3 id={`${uid}-t`} className="flex-1 font-semibold text-sm">Editar — {municipio.municipio}</h3>
+          <h3 id={`${uid}-t`} className="flex-1 font-semibold text-sm">Editar — {conExpediente(municipio.municipio, municipio.expediente)}</h3>
           <button type="button" onClick={onClose} className="text-sky-300 hover:text-white text-xl leading-none" aria-label="Cerrar">✕</button>
         </div>
         <div className="p-5 space-y-4">
@@ -558,7 +565,7 @@ function DetailPanel({
         <div className="px-5 py-4 flex items-start justify-between border-b border-slate-200" style={{ background: 'var(--color-gov-navy)', borderTop: `6px solid ${COLOR_PROGRAMA}` }}>
           <div>
             <div className="text-[10px] font-semibold tracking-widest mb-0.5 text-gov-cyan uppercase">Cordón Cuneta</div>
-            <h3 id={`${uid}-t`} className="text-white font-semibold text-sm uppercase">{municipio.municipio}</h3>
+            <h3 id={`${uid}-t`} className="text-white font-semibold text-sm uppercase">{conExpediente(municipio.municipio, municipio.expediente)}</h3>
             {municipio.departamento && <p className="text-xs mt-0.5 text-white/60 uppercase">{municipio.departamento}</p>}
           </div>
           <button onClick={onClose} className="text-sky-300 hover:text-white text-xl leading-none ml-4 mt-0.5 transition-colors" aria-label="Cerrar">✕</button>
@@ -692,15 +699,16 @@ function GestionarEstadosModal({
 // ── Agregar municipio modal ──────────────────────────────────────────────────────
 
 function AgregarMunicipioModal({
-  estados, onClose, onEditExisting,
+  estados, registros, onClose, onEditExisting,
 }: {
   estados: EstadoCC[]; onClose: () => void; onEditExisting: (id: string) => void
+  registros: MunicipioCC[]
 }) {
   const uid = useId()
   const queryClient = useQueryClient()
   const [form, setForm] = useState<MunicipioCCCreate>({ municipio: '', departamento: '' })
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [duplicateId, setDuplicateId] = useState<string | null>(null)
+  const [conflicto, setConflicto] = useState<ConflictoExpediente | null>(null)
 
   const { data: geoList = [], isLoading: geoLoading } = useQuery({
     queryKey: ['cc-geo'],
@@ -714,10 +722,9 @@ function AgregarMunicipioModal({
       onClose()
     },
     onError: (err: unknown) => {
-      const detail = (err as { response?: { data?: { detail?: { code?: string; existing_id?: string } } } })
-        ?.response?.data?.detail
-      if (detail?.code === 'MUNICIPIO_DUPLICADO' && detail.existing_id) {
-        setDuplicateId(detail.existing_id)
+      const conf = conflictoExpediente(err)
+      if (conf) {
+        setConflicto(conf)
         return
       }
       setSaveError(extractErrorMessage(err, 'Error al crear el municipio.'))
@@ -804,12 +811,17 @@ function AgregarMunicipioModal({
               ))}
             </div>
           </div>
-          {duplicateId && (
+          {form.municipio && (
+            <AvisoLocalidadConExpedientes
+              existentes={registros.filter((r) => claveLocalidad(r.municipio, r.departamento) === claveLocalidad(form.municipio, form.departamento))}
+            />
+          )}
+          {conflicto && (
             <div role="alert" className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-300 rounded px-3 py-2.5">
-              <p className="text-xs text-amber-800 font-medium">Este municipio ya existe en el panel.</p>
+              <p className="text-xs text-amber-800 font-medium">{conflicto.mensaje}</p>
               <div className="flex gap-2 flex-shrink-0">
-                <button onClick={() => setDuplicateId(null)} className="px-3 py-1 text-xs rounded border border-amber-300 text-amber-700 hover:bg-amber-100 transition-colors">Cancelar</button>
-                <button onClick={() => onEditExisting(duplicateId)} className="px-3 py-1 text-xs rounded text-white hover:opacity-90 transition-colors" style={{ background: 'var(--color-gov-navy)' }}>Ir a editar</button>
+                <button onClick={() => setConflicto(null)} className="px-3 py-1 text-xs rounded border border-amber-300 text-amber-700 hover:bg-amber-100 transition-colors">Cancelar</button>
+                <button onClick={() => onEditExisting(conflicto.existingId)} className="px-3 py-1 text-xs rounded text-white hover:opacity-90 transition-colors" style={{ background: 'var(--color-gov-navy)' }}>Ir a editar</button>
               </div>
             </div>
           )}
@@ -938,6 +950,11 @@ export function CordonCunetaPage() {
     setLocalidad: setSearch,
   })
 
+  // Varios expedientes por localidad (spec varios-expedientes-por-localidad): "N exptes." junto al nombre.
+  const porLocalidad = useMemo(
+    () => agruparPorLocalidad(municipios, (r) => r.municipio, (r) => r.departamento),
+    [municipios],
+  )
   const filtered = useMemo(() => {
     const q = search.toLowerCase()
     return municipios.filter((m) => {
@@ -1225,6 +1242,7 @@ export function CordonCunetaPage() {
                         title="Ver historial"
                       >
                         {m.municipio}
+                        <BadgeExpedientes cantidad={porLocalidad.get(claveLocalidad(m.municipio, m.departamento))?.length ?? 0} />
                         <span className="block text-[9px] font-normal text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity leading-none">Ver historial</span>
                       </button>
                     </td>
@@ -1327,6 +1345,7 @@ export function CordonCunetaPage() {
       {showAgregar && (
         <AgregarMunicipioModal
           estados={estados}
+          registros={municipios}
           onClose={() => setShowAgregar(false)}
           onEditExisting={(id) => {
             setShowAgregar(false)
