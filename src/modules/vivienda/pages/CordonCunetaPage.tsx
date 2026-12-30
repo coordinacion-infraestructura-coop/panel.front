@@ -399,9 +399,9 @@ function ChecklistTecnicoResumenTab({ municipioId }: { municipioId: string }) {
     )
   }
 
-  const estados = catalogos?.estados_expediente ?? []
-  const visitados = new Set(checklist.estados_visitados)
-  const excepcionVisitados = estados.filter((e) => e.en_ruta === false && visitados.has(e.id))
+  // v1.10.0: sin antecedentes de excepción; un estado actual de excepción se ve en rojo.
+  const estadoActual = (catalogos?.estados_expediente ?? []).find((e) => e.id === checklist.estado_expediente_id)
+  const esExcepcion = estadoActual?.en_ruta === false
 
   return (
     <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
@@ -409,12 +409,7 @@ function ChecklistTecnicoResumenTab({ municipioId }: { municipioId: string }) {
         <p className="text-xs font-bold uppercase tracking-wide text-gov-navy mb-1.5">Estado del expediente</p>
         {checklist.estado_expediente_label ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            {excepcionVisitados.map((e) => (
-              <span key={e.id} className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                {e.label}
-              </span>
-            ))}
-            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-gov-navy text-white">
+            <span className={`text-xs font-bold px-2.5 py-1 rounded-full text-white ${esExcepcion ? 'bg-red-600' : 'bg-gov-navy'}`}>
               {checklist.estado_expediente_label}
             </span>
           </div>

@@ -26,6 +26,55 @@ function nextOrden(rows: { orden: number }[]): number {
   return rows.length ? Math.max(...rows.map((r) => r.orden)) + 1 : 0
 }
 
+/** Habilitados por `orden`, después los deshabilitados (v1.10.0). */
+function ordenarParaTabla<T extends { orden: number; activo: boolean }>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => Number(b.activo) - Number(a.activo) || a.orden - b.orden)
+}
+
+/**
+ * Mueve una fila habilitada un lugar arriba (-1) o abajo (+1) y devuelve los `orden` nuevos a
+ * guardar. Reusa los valores de `orden` existentes (forzados a ser crecientes, por si había
+ * repetidos) y solo devuelve las filas que cambian.
+ */
+function cambiosDeOrden(rows: { id: number; orden: number; activo: boolean }[], id: number, delta: -1 | 1) {
+  const activos = rows.filter((r) => r.activo).sort((a, b) => a.orden - b.orden)
+  const i = activos.findIndex((r) => r.id === id)
+  const j = i + delta
+  if (i < 0 || j < 0 || j >= activos.length) return []
+  const valores: number[] = []
+  for (const r of activos) valores.push(valores.length && r.orden <= valores[valores.length - 1] ? valores[valores.length - 1] + 1 : r.orden)
+  const nuevo = [...activos]
+  ;[nuevo[i], nuevo[j]] = [nuevo[j], nuevo[i]]
+  return nuevo.map((r, k) => ({ id: r.id, orden: valores[k] })).filter((c) => c.orden !== rows.find((r) => r.id === c.id)!.orden)
+}
+
+function OrdenCell({ primero, ultimo, activo, disabled, onMove }: {
+  primero: boolean; ultimo: boolean; activo: boolean; disabled: boolean; onMove: (delta: -1 | 1) => void
+}) {
+  if (!activo) return <span className="text-gray-300">—</span>
+  const btn = 'w-6 h-6 rounded text-xs text-gray-500 hover:bg-slate-100 hover:text-gov-navy disabled:opacity-25 disabled:hover:bg-transparent'
+  return (
+    <span className="inline-flex gap-0.5">
+      <button type="button" className={btn} disabled={disabled || primero} onClick={() => onMove(-1)} aria-label="Subir" title="Subir">↑</button>
+      <button type="button" className={btn} disabled={disabled || ultimo} onClick={() => onMove(1)} aria-label="Bajar" title="Bajar">↓</button>
+    </span>
+  )
+}
+
+function HabilitarButton({ activo, onToggle }: { activo: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className={`text-xs font-semibold rounded px-2 py-1 border ${
+        activo ? 'border-gray-200 text-gray-500 hover:border-red-200 hover:text-red-600' : 'border-gov-cyan text-gov-blue hover:bg-sky-50'
+      }`}
+    >
+      {activo ? 'Deshabilitar' : 'Habilitar'}
+    </button>
+  )
+}
+
 export function AdminCatalogosChecklistPage() {
   const qc = useQueryClient()
   const { data: catalogos, isLoading } = useQuery({ queryKey: ['checklist-catalogos'], queryFn: checklistTecnicoApi.getCatalogos })
@@ -84,14 +133,24 @@ function EstadoExpedienteTable({
     onSuccess: onSaved,
     onError,
   })
+  const ordenMut = useMutation({
+    mutationFn: async (cambios: { id: number; orden: number }[]) => {
+      for (const c of cambios) await checklistTecnicoApi.updateEstadoExpediente(c.id, { orden: c.orden })
+    },
+    onSuccess: onSaved,
+    onError: (err) => { onSaved(); onError(err) },
+  })
+  const filas = ordenarParaTabla(estados)
+  const nActivos = estados.filter((e) => e.activo).length
 
   return (
     <section className="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
       <div className="px-4 py-3 border-b border-slate-100">
         <h3 className="text-sm font-semibold text-gov-navy">Estado del expediente</h3>
         <p className="text-xs text-gray-400">
-          Compartido entre Cordón Cuneta, Córdoba Hogar y Mi Lugar. El orden define el paso del stepper.
-          "En ruta" destildado = estado de excepción (fuera del camino regular; se marca solo si el expediente lo transitó).
+          Compartido entre Cordón Cuneta, Córdoba Hogar y Mi Lugar. El orden define el paso del caminito.
+          "En ruta" destildado = estado de excepción: si un expediente está en él, anula todo el caminito.
+          Un estado deshabilitado no se ofrece ni se muestra en el caminito (salvo en los expedientes que ya lo tienen).
         </p>
       </div>
       <table className="w-full text-sm">
@@ -100,13 +159,18 @@ function EstadoExpedienteTable({
             <th className="px-4 py-2 font-semibold">Orden</th>
             <th className="px-4 py-2 font-semibold">Label</th>
             <th className="px-4 py-2 font-semibold">En ruta</th>
-            <th className="px-4 py-2 font-semibold">Activo</th>
+            <th className="px-4 py-2 font-semibold"></th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-50">
-          {[...estados].sort((a, b) => a.orden - b.orden).map((e) => (
-            <tr key={`${e.id}:${e.label}`}>
-              <td className="px-4 py-2 text-gray-400 font-mono">{e.orden}</td>
+          {filas.map((e, idx) => (
+            <tr key={`${e.id}:${e.label}`} className={e.activo ? '' : 'bg-slate-50/60 opacity-60'}>
+              <td className="px-4 py-2">
+                <OrdenCell
+                  activo={e.activo} primero={idx === 0} ultimo={idx === nActivos - 1} disabled={ordenMut.isPending}
+                  onMove={(d) => { const c = cambiosDeOrden(estados, e.id, d); if (c.length) ordenMut.mutate(c) }}
+                />
+              </td>
               <td className="px-4 py-2">
                 <input
                   defaultValue={e.label}
@@ -118,7 +182,7 @@ function EstadoExpedienteTable({
                 <input type="checkbox" checked={e.en_ruta} onChange={(ev) => updateMut.mutate({ id: e.id, en_ruta: ev.target.checked })} />
               </td>
               <td className="px-4 py-2">
-                <input type="checkbox" checked={e.activo} onChange={(ev) => updateMut.mutate({ id: e.id, activo: ev.target.checked })} />
+                <HabilitarButton activo={e.activo} onToggle={() => updateMut.mutate({ id: e.id, activo: !e.activo })} />
               </td>
             </tr>
           ))}
@@ -166,6 +230,15 @@ function ItemEstadoTable({
     onSuccess: onSaved,
     onError,
   })
+  const ordenMut = useMutation({
+    mutationFn: async (cambios: { id: number; orden: number }[]) => {
+      for (const c of cambios) await checklistTecnicoApi.updateItemEstado(c.id, { orden: c.orden })
+    },
+    onSuccess: onSaved,
+    onError: (err) => { onSaved(); onError(err) },
+  })
+  const filas = ordenarParaTabla(itemsEstado)
+  const nActivos = itemsEstado.filter((e) => e.activo).length
 
   return (
     <section className="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
@@ -174,7 +247,8 @@ function ItemEstadoTable({
         <p className="text-xs text-gray-400">
           Valor de cada ítem del checklist "Documentación a presentar". "Terminado" marca el estado que
           cuenta como documentación completa en el Resumen Territorial y el Tablero. "No aplica" marca
-          el estado que se descarta al medir completitud (no suma al total ni a los faltantes).
+          el estado que se descarta al medir completitud (no suma al total ni a los faltantes). Los ítems
+          nuevos arrancan en el primer estado habilitado. Un estado deshabilitado no se ofrece en el selector.
         </p>
       </div>
       <table className="w-full text-sm">
@@ -184,13 +258,18 @@ function ItemEstadoTable({
             <th className="px-4 py-2 font-semibold">Label</th>
             <th className="px-4 py-2 font-semibold">Terminado</th>
             <th className="px-4 py-2 font-semibold">No aplica</th>
-            <th className="px-4 py-2 font-semibold">Activo</th>
+            <th className="px-4 py-2 font-semibold"></th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-50">
-          {[...itemsEstado].sort((a, b) => a.orden - b.orden).map((e) => (
-            <tr key={`${e.id}:${e.label}`}>
-              <td className="px-4 py-2 text-gray-400 font-mono">{e.orden}</td>
+          {filas.map((e, idx) => (
+            <tr key={`${e.id}:${e.label}`} className={e.activo ? '' : 'bg-slate-50/60 opacity-60'}>
+              <td className="px-4 py-2">
+                <OrdenCell
+                  activo={e.activo} primero={idx === 0} ultimo={idx === nActivos - 1} disabled={ordenMut.isPending}
+                  onMove={(d) => { const c = cambiosDeOrden(itemsEstado, e.id, d); if (c.length) ordenMut.mutate(c) }}
+                />
+              </td>
               <td className="px-4 py-2">
                 <span
                   className="inline-flex items-center gap-2 px-2 py-1 rounded-full text-xs font-semibold"
@@ -222,7 +301,7 @@ function ItemEstadoTable({
                 />
               </td>
               <td className="px-4 py-2">
-                <input type="checkbox" checked={e.activo} onChange={(ev) => updateMut.mutate({ id: e.id, activo: ev.target.checked })} />
+                <HabilitarButton activo={e.activo} onToggle={() => updateMut.mutate({ id: e.id, activo: !e.activo })} />
               </td>
             </tr>
           ))}

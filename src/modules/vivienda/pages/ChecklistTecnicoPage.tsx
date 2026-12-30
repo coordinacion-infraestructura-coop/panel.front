@@ -534,14 +534,19 @@ function ProgramaCard({
 }: {
   checklist: ChecklistTecnico
   canEdit: boolean
-  estados: { id: number; label: string; activo?: boolean; en_ruta?: boolean }[]
+  estados: { id: number; label: string; orden?: number; activo?: boolean; en_ruta?: boolean }[]
   onUpdateEstado: (id: number) => void
 }) {
   const currentId = checklist.estado_expediente_id
-  const visitados = new Set(checklist.estados_visitados ?? [])
-  const ruta = estados.filter((e) => e.en_ruta !== false)
-  const excepcion = estados.filter((e) => e.en_ruta === false)
+  // v1.10.0: los deshabilitados no se dibujan (salvo el actual). Un estado actual de excepción
+  // anula todo el camino; uno en el camino marca ✓ por posición. No se usa estados_visitados.
+  const visibles = [...estados]
+    .filter((e) => e.activo !== false || e.id === currentId)
+    .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))
+  const ruta = visibles.filter((e) => e.en_ruta !== false)
+  const excepcion = visibles.filter((e) => e.en_ruta === false)
   const rutaCurrentIdx = ruta.findIndex((e) => e.id === currentId)
+  const anulado = excepcion.some((e) => e.id === currentId)
   const opcionesEstado = estados.filter((e) => e.activo !== false || e.id === currentId)
   return (
     <div className="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden">
@@ -562,27 +567,22 @@ function ProgramaCard({
       {estados.length > 0 && (
         <div className="px-4 pb-2 overflow-x-auto min-w-0">
           <div className="flex items-start gap-3 min-w-max">
-            {/* Estados de excepción — sueltos, sin conectores; ✓ solo si se transitaron */}
+            {/* Estados de excepción — sueltos, sin conectores; solo se destaca el actual (en rojo) */}
             {excepcion.length > 0 && (
               <>
                 <div className="flex items-start gap-3 pt-0.5">
                   {excepcion.map((e) => {
                     const current = e.id === currentId
-                    const done = visitados.has(e.id) && !current
                     return (
                       <div key={e.id} className="w-[5.5rem] flex flex-col items-center">
                         <span
                           className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold border-2 ${
-                            current
-                              ? 'bg-gov-navy border-gov-navy text-white'
-                              : done
-                                ? 'bg-gov-cyan border-gov-cyan text-white'
-                                : 'bg-white border-gray-200 text-gray-300'
+                            current ? 'bg-red-600 border-red-600 text-white' : 'bg-white border-gray-200 text-gray-300'
                           }`}
                         >
-                          {done ? '✓' : current ? '•' : '–'}
+                          {current ? '✕' : '–'}
                         </span>
-                        <span className={`text-[10px] text-center mt-1 leading-tight ${current ? 'text-gov-navy font-bold' : done ? 'text-gray-500' : 'text-gray-300'}`}>
+                        <span className={`text-[10px] text-center mt-1 leading-tight ${current ? 'text-red-700 font-bold' : 'text-gray-300'}`}>
                           {e.label}
                         </span>
                       </div>
@@ -593,11 +593,14 @@ function ProgramaCard({
               </>
             )}
 
-            {/* Camino regular */}
-            <div className="flex items-start">
+            {/* Camino regular — anulado entero si el estado actual es de excepción */}
+            <div
+              className={`flex items-start ${anulado ? 'opacity-50' : ''}`}
+              title={anulado ? 'Camino anulado: el expediente está en un estado de excepción' : undefined}
+            >
               {ruta.map((e, i) => {
                 const current = e.id === currentId
-                const done = rutaCurrentIdx >= 0 ? i < rutaCurrentIdx : visitados.has(e.id)
+                const done = rutaCurrentIdx >= 0 && i < rutaCurrentIdx
                 return (
                   <div key={e.id} className="flex-1 min-w-[5.5rem] flex flex-col items-center relative">
                     {i > 0 && (
@@ -613,7 +616,7 @@ function ProgramaCard({
                     >
                       {done ? '✓' : i + 1}
                     </span>
-                    <span className={`text-[10px] text-center mt-1 leading-tight max-w-[5rem] ${current ? 'text-gov-navy font-bold' : 'text-gray-500'}`}>
+                    <span className={`text-[10px] text-center mt-1 leading-tight max-w-[5rem] ${current ? 'text-gov-navy font-bold' : anulado ? 'text-gray-400 line-through' : 'text-gray-500'}`}>
                       {e.label}
                     </span>
                   </div>

@@ -35,7 +35,10 @@ export function tecnicoOrden(id: number | null | undefined, estados: CatalogoEst
 // Aporte del Técnico al % de avance, de 0 a 1: posición del estado dentro de la ruta del
 // checklist. Sin estado, o con un estado de excepción (`en_ruta = false`), aporta 0.
 export function avanceTecnico(id: number | null | undefined, estados: CatalogoEstadoExpediente[]) {
-  const ruta = estados.filter((e) => e.en_ruta)
+  // v1.10.0: los deshabilitados no cuentan como paso (salvo el estado actual), igual que en el caminito.
+  const ruta = estados
+    .filter((e) => e.en_ruta && (e.activo !== false || e.id === id))
+    .sort((a, b) => a.orden - b.orden)
   const i = ruta.findIndex((e) => e.id === id)
   if (i < 0 || ruta.length < 2) return 0
   return i / (ruta.length - 1)
